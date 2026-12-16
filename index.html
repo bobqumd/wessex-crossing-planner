@@ -1,0 +1,2413 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>43rd (Wessex) Division — Seine River Crossing Movement Planner</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace']
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    .tactical-scroll::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .tactical-scroll::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.4);
+      border-radius: 9999px;
+    }
+    .tactical-scroll::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.3);
+      border-radius: 9999px;
+    }
+    .tactical-scroll::-webkit-scrollbar-thumb:hover {
+      background: rgba(148, 163, 184, 0.55);
+    }
+
+    .unit-card {
+      transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease, opacity 0.14s ease;
+    }
+    .unit-card:hover {
+      transform: translateY(-1px);
+    }
+    .unit-card.dragging {
+      opacity: 0.42;
+      transform: scale(0.98);
+    }
+
+    .drop-zone-active {
+      background-color: rgba(16, 185, 129, 0.08) !important;
+      border-color: #10b981 !important;
+      box-shadow: inset 0 0 0 2px rgba(16, 185, 129, 0.35);
+    }
+    .drop-zone-overlimit {
+      background-color: rgba(239, 68, 68, 0.1) !important;
+      border-color: #ef4444 !important;
+      box-shadow: inset 0 0 0 2px rgba(239, 68, 68, 0.4);
+    }
+
+    #unitTooltip {
+      pointer-events: none;
+      transition: opacity 0.1s ease;
+    }
+    @media (hover: none) {
+      #unitTooltip {
+        display: none !important;
+      }
+    }
+
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 font-sans antialiased min-h-screen flex flex-col overflow-x-hidden">
+
+  <!-- TOP COMMAND & CONTROL HEADER -->
+  <header class="sticky top-0 z-30 bg-slate-900/95 backdrop-blur border-b border-slate-800 shadow-xl">
+    <div class="max-w-[1920px] mx-auto px-3 sm:px-5 py-2.5 sm:py-3">
+      <div class="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-2.5 sm:gap-3">
+        <!-- Title & Mission Context -->
+        <div class="flex items-start sm:items-center gap-2.5 sm:gap-3">
+          <div class="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-amber-500/15 border border-amber-400/50 flex flex-col items-center justify-center shrink-0 text-amber-300 font-mono font-extrabold leading-none">
+            <span class="text-sm">43</span>
+            <span class="text-[9px] tracking-wider text-amber-200/80 mt-0.5">DIV</span>
+          </div>
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+              <h1 class="text-sm sm:text-lg font-extrabold tracking-tight text-white leading-snug">
+                43rd (Wessex) Infantry Division — Seine Crossing Planner
+              </h1>
+              <span class="px-2 py-0.5 text-[10px] sm:text-[11px] font-mono font-semibold rounded bg-slate-800 text-amber-300 border border-slate-700">
+                OP LOOPY • VERNON • 25–26 AUG 1944
+              </span>
+            </div>
+            <p class="text-[11px] sm:text-xs text-slate-400 mt-0.5 leading-snug">
+              Route: <span class="text-slate-200 font-medium">Breteuil → Pacy (30 yd Eure) → Vernon (250 yd Seine)</span> • Max <span class="font-mono text-amber-300 font-bold">1,800</span> veh / window
+            </p>
+          </div>
+        </div>
+
+        <!-- Global Telemetry & Persistence Controls -->
+        <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+          <div class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 flex items-center gap-2.5 sm:gap-3 w-full sm:w-auto justify-between sm:justify-start">
+            <div>
+              <div class="text-[9px] sm:text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Assigned Vehicles</div>
+              <div class="font-mono text-xs sm:text-sm font-bold text-white">
+                <span id="globalAssignedCount" class="text-emerald-400">0</span>
+                <span class="text-slate-500">/</span>
+                <span>4,420</span>
+                <span class="text-[11px] font-normal text-slate-400 ml-1">(<span id="globalUnassignedCount">4,420</span> bank)</span>
+              </div>
+            </div>
+            <div class="h-7 w-px bg-slate-800"></div>
+            <div>
+              <div class="text-[9px] sm:text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Units Placed</div>
+              <div class="font-mono text-xs sm:text-sm font-bold text-slate-100">
+                <span id="globalUnitsPlaced">0</span><span class="text-slate-500">/</span><span id="globalUnitsTotal">44</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-1.5 w-full sm:w-auto">
+            <div class="hidden 2xl:flex flex-col items-end mr-1 text-[11px] text-slate-400">
+              <span id="storageModeBadge" class="text-emerald-400 font-medium flex items-center gap-1">
+                <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 inline-block"></span>
+                Auto-Save Active
+              </span>
+              <span id="lastSavedLabel" class="font-mono text-[10px]">Ready</span>
+            </div>
+
+            <button id="btnSaveStatus" type="button"
+              class="min-h-[36px] px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white text-xs font-semibold shadow-sm transition flex items-center gap-1.5 cursor-pointer">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+              </svg>
+              Save
+            </button>
+
+            <button id="btnExportJson" type="button"
+              class="min-h-[36px] px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 text-xs font-medium transition flex items-center gap-1.5 cursor-pointer"
+              title="Download convoy organization as a JSON file">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5m0 0l5-5m-5 5V3" />
+              </svg>
+              Export
+            </button>
+
+            <label for="inputImportJson"
+              class="min-h-[36px] px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 text-xs font-medium transition flex items-center gap-1.5 cursor-pointer"
+              title="Load a previously exported JSON plan">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M16 8l-4-4m0 0L8 8m4-4v12" />
+              </svg>
+              Import
+            </label>
+            <input id="inputImportJson" type="file" accept=".json,application/json" class="hidden" />
+
+            <button id="btnBriefingView" type="button"
+              class="min-h-[36px] px-2.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold transition flex items-center gap-1.5 cursor-pointer"
+              title="View formatted Task Organization & Capability summary">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+              </svg>
+              Briefing
+            </button>
+
+            <button id="btnResetBoard" type="button"
+              class="min-h-[36px] px-2.5 py-1.5 rounded-lg bg-rose-950/90 hover:bg-rose-900 text-rose-200 border border-rose-800 text-xs font-medium transition cursor-pointer"
+              title="Return all units to the Available Units Bank">
+              Reset
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- SANDBOX / IFRAME STORAGE NOTICE (SHOWN ONLY IF LOCALSTORAGE IS BLOCKED) -->
+  <div id="sandboxStorageNotice" class="hidden bg-amber-950/90 border-b border-amber-700/80 px-3 sm:px-5 py-1.5 text-[11px] text-amber-200">
+    <div class="max-w-[1920px] mx-auto flex items-center justify-between gap-2">
+      <span><strong>Sandboxed Frame Detected:</strong> Browser auto-save is restricted by this host. Use <strong>Export</strong> to download a backup JSON file before closing.</span>
+      <button type="button" id="btnDismissSandboxNotice" class="text-amber-300 hover:text-white font-bold px-1.5 cursor-pointer">✕</button>
+    </div>
+  </div>
+
+  <!-- RUNTIME DIAGNOSTIC BANNER (ONLY SHOWN IF AN ERROR OCCURS) -->
+  <div id="runtimeErrorBanner" class="hidden bg-red-950 border-b border-red-600 px-4 py-2 text-xs text-red-100 font-mono"></div>
+
+  <!-- MISSION & CUMULATIVE MOBILITY READINESS BANNER -->
+  <div class="bg-slate-900 border-b border-slate-800 px-3 sm:px-5 py-2">
+    <div class="max-w-[1920px] mx-auto flex flex-wrap items-center justify-between gap-2 text-xs">
+      <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 sm:pb-0 max-w-full">
+        <span class="text-[10px] font-mono uppercase tracking-wider text-slate-400 font-bold mr-1 shrink-0">Readiness:</span>
+        <span id="readiness-vehicles" class="shrink-0 px-2 py-0.5 rounded bg-slate-950 border border-slate-700 font-mono text-[11px] text-slate-200">
+          Assigned: <strong>0 / 4,420</strong> veh
+        </span>
+        <span id="readiness-pacy" class="shrink-0 px-2 py-0.5 rounded bg-slate-950 border border-slate-700 text-[11px] font-semibold text-slate-300">
+          Eure (Pacy 30 yd): Pending
+        </span>
+        <span id="readiness-seine-assault" class="shrink-0 px-2 py-0.5 rounded bg-slate-950 border border-slate-700 text-[11px] font-semibold text-slate-300">
+          Seine Assault/DUKWs: Pending
+        </span>
+        <span id="readiness-class9" class="shrink-0 px-2 py-0.5 rounded bg-slate-950 border border-slate-700 text-[11px] font-semibold text-slate-300">
+          Class 9 Bridge: Unscheduled
+        </span>
+        <span id="readiness-class40" class="shrink-0 px-2 py-0.5 rounded bg-slate-950 border border-slate-700 text-[11px] font-semibold text-slate-300">
+          Class 40 Bridge: Unscheduled
+        </span>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <span id="readiness-cautions" class="hidden px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 font-mono text-[11px] font-bold">
+          0 Cautions
+        </span>
+        <span id="readiness-blockers" class="px-2.5 py-0.5 rounded-full bg-emerald-950 text-emerald-300 border border-emerald-700 font-mono text-[11px] font-bold">
+          ✓ 0 Mobility Blockers
+        </span>
+      </div>
+    </div>
+  </div>
+
+  <!-- MOBILE / NARROW VIEWPORT STICKY COLUMN VIEW SWITCHER (< 1024px) -->
+  <nav aria-label="Mobile Column View Switcher" class="lg:hidden sticky top-0 z-20 bg-slate-950/95 backdrop-blur border-b border-slate-800 px-3 py-2 shadow-md">
+    <div class="grid grid-cols-5 gap-1 bg-slate-900 p-1 rounded-xl border border-slate-800">
+      <button type="button" data-mobile-view="all"
+        class="mobile-tab-btn min-h-[38px] px-1.5 py-1 rounded-lg text-[11px] font-bold transition flex flex-col items-center justify-center leading-tight cursor-pointer bg-amber-400 text-slate-950">
+        <span>All</span>
+        <span class="font-mono text-[9px] opacity-85">4 Cols</span>
+      </button>
+      <button type="button" data-mobile-view="bank"
+        class="mobile-tab-btn min-h-[38px] px-1.5 py-1 rounded-lg text-[11px] font-bold transition flex flex-col items-center justify-center leading-tight cursor-pointer text-slate-300 hover:bg-slate-800">
+        <span>Bank</span>
+        <span id="mtab-bank" class="font-mono text-[9px] text-amber-300">44u</span>
+      </button>
+      <button type="button" data-mobile-view="convoy1"
+        class="mobile-tab-btn min-h-[38px] px-1.5 py-1 rounded-lg text-[11px] font-bold transition flex flex-col items-center justify-center leading-tight cursor-pointer text-slate-300 hover:bg-slate-800">
+        <span class="flex items-center gap-0.5">C1 <span id="mtab-dot-convoy1" class="hidden w-1.5 h-1.5 rounded-full bg-red-500"></span></span>
+        <span id="mtab-convoy1" class="font-mono text-[9px] text-slate-400">0</span>
+      </button>
+      <button type="button" data-mobile-view="convoy2"
+        class="mobile-tab-btn min-h-[38px] px-1.5 py-1 rounded-lg text-[11px] font-bold transition flex flex-col items-center justify-center leading-tight cursor-pointer text-slate-300 hover:bg-slate-800">
+        <span class="flex items-center gap-0.5">C2 <span id="mtab-dot-convoy2" class="hidden w-1.5 h-1.5 rounded-full bg-red-500"></span></span>
+        <span id="mtab-convoy2" class="font-mono text-[9px] text-slate-400">0</span>
+      </button>
+      <button type="button" data-mobile-view="convoy3"
+        class="mobile-tab-btn min-h-[38px] px-1.5 py-1 rounded-lg text-[11px] font-bold transition flex flex-col items-center justify-center leading-tight cursor-pointer text-slate-300 hover:bg-slate-800">
+        <span class="flex items-center gap-0.5">C3 <span id="mtab-dot-convoy3" class="hidden w-1.5 h-1.5 rounded-full bg-red-500"></span></span>
+        <span id="mtab-convoy3" class="font-mono text-[9px] text-slate-400">0</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- MAIN FOUR-COLUMN WORKSPACE -->
+  <main class="flex-1 max-w-[1920px] w-full mx-auto px-3 sm:px-5 py-3 sm:py-4">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+
+      <!-- COLUMN 0: AVAILABLE UNITS BANK -->
+      <section id="col-wrap-bank" class="lg:col-span-3 bg-slate-900 rounded-xl border border-slate-800 shadow-lg flex flex-col lg:h-[calc(100vh-138px)] lg:sticky lg:top-[76px] overflow-hidden">
+        <!-- Bank Header -->
+        <div class="p-3.5 bg-slate-950 border-b border-slate-800">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <span class="text-[10px] font-mono uppercase tracking-widest text-amber-400 font-semibold">Staging Pool (Tables G &amp; H)</span>
+              <h2 class="text-sm font-bold tracking-tight text-white">Available Units Bank</h2>
+            </div>
+            <div class="text-right">
+              <div class="font-mono text-base font-extrabold text-amber-300">
+                <span id="bankVehicleCount">4,420</span> <span class="text-[11px] font-normal text-slate-400">/ 4,420</span>
+              </div>
+              <div class="text-[11px] text-slate-400"><span id="bankUnitCount" class="font-mono text-slate-200 font-semibold">44</span> units in bank</div>
+            </div>
+          </div>
+
+          <!-- Search & Formation Filter -->
+          <div class="mt-3 space-y-2">
+            <div class="relative">
+              <input id="bankSearchInput" type="text" placeholder="Search unit or capability (e.g. Class 40, DUKW, Howitzer)..."
+                class="w-full min-h-[38px] pl-8 pr-8 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-400" />
+              <svg class="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11A6 6 0 115 11a6 6 0 0112 0z" />
+              </svg>
+              <button id="btnClearSearch" type="button" class="hidden absolute right-2 top-2 px-1.5 py-0.5 text-slate-400 hover:text-white text-xs font-bold cursor-pointer">✕</button>
+            </div>
+
+            <select id="bankFormationFilter"
+              class="w-full min-h-[38px] px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-100 focus:outline-none focus:border-amber-400">
+              <option value="ALL">All Formations (14 Groups • 4,420 Veh)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Bank Drop Zone -->
+        <div id="zone-bank" data-zone="bank"
+          class="drop-zone flex-1 overflow-y-auto tactical-scroll p-2.5 space-y-2.5 bg-slate-900/70 min-h-[280px]">
+        </div>
+      </section>
+
+      <!-- CONVOYS 1, 2, 3 -->
+      <div id="convoys-grid-wrap" class="lg:col-span-9 grid grid-cols-1 md:grid-cols-3 gap-4">
+
+        <!-- CONVOY 1 -->
+        <section id="col-wrap-convoy1" class="bg-slate-900 rounded-xl border border-slate-800 shadow-lg flex flex-col lg:h-[calc(100vh-138px)] overflow-hidden">
+          <div id="header-convoy1" class="p-3.5 bg-slate-950 border-b border-slate-800 transition-colors">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <div class="flex items-center gap-1.5">
+                  <span class="px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 font-mono font-extrabold text-[10px]">WINDOW 1</span>
+                  <span class="text-xs font-mono text-amber-300 font-semibold">0800–1200, 25 Aug</span>
+                </div>
+                <h2 class="text-sm font-bold text-white mt-1">Convoy 1</h2>
+              </div>
+              <div class="text-right">
+                <div class="font-mono text-base font-extrabold leading-none text-white">
+                  <span id="count-convoy1">0</span>
+                  <span class="text-xs font-normal text-slate-400">/ 1,800 Vehicles</span>
+                </div>
+                <div id="rem-convoy1" class="text-[11px] font-mono text-emerald-400 mt-1">1,800 remaining (0%)</div>
+              </div>
+            </div>
+
+            <div class="mt-2.5 w-full h-2.5 bg-slate-800 rounded-full overflow-hidden p-0.5">
+              <div id="bar-convoy1" class="h-full rounded-full bg-emerald-400 transition-all duration-200" style="width: 0%"></div>
+            </div>
+            <div id="warn-convoy1" class="hidden mt-2 px-2.5 py-1 rounded bg-red-600 text-white text-[11px] font-bold flex items-center justify-between">
+              <span>⛔ OVER CAPACITY LIMIT</span>
+              <span id="over-convoy1" class="font-mono">+0 vehicles</span>
+            </div>
+          </div>
+
+          <div class="bg-slate-950/60 border-b border-slate-800 p-2.5 space-y-2">
+            <div id="mobility-convoy1" class="rounded-lg border border-slate-800 bg-slate-900 p-2 text-xs"></div>
+
+            <details open class="group">
+              <summary class="flex items-center justify-between cursor-pointer list-none text-[11px] font-bold uppercase tracking-wider text-slate-300 select-none">
+                <span class="flex items-center gap-1.5">
+                  <svg class="w-3.5 h-3.5 text-amber-400" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+                  </svg>
+                  Convoy Capabilities (<span id="unitCount-convoy1">0</span> units)
+                </span>
+                <span class="text-[10px] font-normal text-slate-400 group-open:hidden">Show</span>
+                <span class="text-[10px] font-normal text-slate-400 hidden group-open:inline">Hide</span>
+              </summary>
+              <div id="caps-convoy1" class="mt-2 space-y-2 max-h-36 overflow-y-auto tactical-scroll pr-1"></div>
+            </details>
+          </div>
+
+          <div id="zone-convoy1" data-zone="convoy1"
+            class="drop-zone flex-1 overflow-y-auto tactical-scroll p-2.5 space-y-2.5 bg-slate-900/40 min-h-[240px]">
+          </div>
+        </section>
+
+        <!-- CONVOY 2 -->
+        <section id="col-wrap-convoy2" class="bg-slate-900 rounded-xl border border-slate-800 shadow-lg flex flex-col lg:h-[calc(100vh-138px)] overflow-hidden">
+          <div id="header-convoy2" class="p-3.5 bg-slate-950 border-b border-slate-800 transition-colors">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <div class="flex items-center gap-1.5">
+                  <span class="px-1.5 py-0.5 rounded bg-sky-400 text-slate-950 font-mono font-extrabold text-[10px]">WINDOW 2</span>
+                  <span class="text-xs font-mono text-sky-300 font-semibold">1400–1800, 25 Aug</span>
+                </div>
+                <h2 class="text-sm font-bold text-white mt-1">Convoy 2</h2>
+              </div>
+              <div class="text-right">
+                <div class="font-mono text-base font-extrabold leading-none text-white">
+                  <span id="count-convoy2">0</span>
+                  <span class="text-xs font-normal text-slate-400">/ 1,800 Vehicles</span>
+                </div>
+                <div id="rem-convoy2" class="text-[11px] font-mono text-emerald-400 mt-1">1,800 remaining (0%)</div>
+              </div>
+            </div>
+
+            <div class="mt-2.5 w-full h-2.5 bg-slate-800 rounded-full overflow-hidden p-0.5">
+              <div id="bar-convoy2" class="h-full rounded-full bg-emerald-400 transition-all duration-200" style="width: 0%"></div>
+            </div>
+            <div id="warn-convoy2" class="hidden mt-2 px-2.5 py-1 rounded bg-red-600 text-white text-[11px] font-bold flex items-center justify-between">
+              <span>⛔ OVER CAPACITY LIMIT</span>
+              <span id="over-convoy2" class="font-mono">+0 vehicles</span>
+            </div>
+          </div>
+
+          <div class="bg-slate-950/60 border-b border-slate-800 p-2.5 space-y-2">
+            <div id="mobility-convoy2" class="rounded-lg border border-slate-800 bg-slate-900 p-2 text-xs"></div>
+
+            <details open class="group">
+              <summary class="flex items-center justify-between cursor-pointer list-none text-[11px] font-bold uppercase tracking-wider text-slate-300 select-none">
+                <span class="flex items-center gap-1.5">
+                  <svg class="w-3.5 h-3.5 text-sky-400" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+                  </svg>
+                  Convoy Capabilities (<span id="unitCount-convoy2">0</span> units)
+                </span>
+                <span class="text-[10px] font-normal text-slate-400 group-open:hidden">Show</span>
+                <span class="text-[10px] font-normal text-slate-400 hidden group-open:inline">Hide</span>
+              </summary>
+              <div id="caps-convoy2" class="mt-2 space-y-2 max-h-36 overflow-y-auto tactical-scroll pr-1"></div>
+            </details>
+          </div>
+
+          <div id="zone-convoy2" data-zone="convoy2"
+            class="drop-zone flex-1 overflow-y-auto tactical-scroll p-2.5 space-y-2.5 bg-slate-900/40 min-h-[240px]">
+          </div>
+        </section>
+
+        <!-- CONVOY 3 -->
+        <section id="col-wrap-convoy3" class="bg-slate-900 rounded-xl border border-slate-800 shadow-lg flex flex-col lg:h-[calc(100vh-138px)] overflow-hidden">
+          <div id="header-convoy3" class="p-3.5 bg-slate-950 border-b border-slate-800 transition-colors">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <div class="flex items-center gap-1.5">
+                  <span class="px-1.5 py-0.5 rounded bg-indigo-400 text-slate-950 font-mono font-extrabold text-[10px]">WINDOW 3</span>
+                  <span class="text-xs font-mono text-indigo-300 font-semibold">0100–0500, 26 Aug</span>
+                </div>
+                <h2 class="text-sm font-bold text-white mt-1">Convoy 3 (Night)</h2>
+              </div>
+              <div class="text-right">
+                <div class="font-mono text-base font-extrabold leading-none text-white">
+                  <span id="count-convoy3">0</span>
+                  <span class="text-xs font-normal text-slate-400">/ 1,800 Vehicles</span>
+                </div>
+                <div id="rem-convoy3" class="text-[11px] font-mono text-emerald-400 mt-1">1,800 remaining (0%)</div>
+              </div>
+            </div>
+
+            <div class="mt-2.5 w-full h-2.5 bg-slate-800 rounded-full overflow-hidden p-0.5">
+              <div id="bar-convoy3" class="h-full rounded-full bg-emerald-400 transition-all duration-200" style="width: 0%"></div>
+            </div>
+            <div id="warn-convoy3" class="hidden mt-2 px-2.5 py-1 rounded bg-red-600 text-white text-[11px] font-bold flex items-center justify-between">
+              <span>⛔ OVER CAPACITY LIMIT</span>
+              <span id="over-convoy3" class="font-mono">+0 vehicles</span>
+            </div>
+          </div>
+
+          <div class="bg-slate-950/60 border-b border-slate-800 p-2.5 space-y-2">
+            <div id="mobility-convoy3" class="rounded-lg border border-slate-800 bg-slate-900 p-2 text-xs"></div>
+
+            <details open class="group">
+              <summary class="flex items-center justify-between cursor-pointer list-none text-[11px] font-bold uppercase tracking-wider text-slate-300 select-none">
+                <span class="flex items-center gap-1.5">
+                  <svg class="w-3.5 h-3.5 text-indigo-400" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+                  </svg>
+                  Convoy Capabilities (<span id="unitCount-convoy3">0</span> units)
+                </span>
+                <span class="text-[10px] font-normal text-slate-400 group-open:hidden">Show</span>
+                <span class="text-[10px] font-normal text-slate-400 hidden group-open:inline">Hide</span>
+              </summary>
+              <div id="caps-convoy3" class="mt-2 space-y-2 max-h-36 overflow-y-auto tactical-scroll pr-1"></div>
+            </details>
+          </div>
+
+          <div id="zone-convoy3" data-zone="convoy3"
+            class="drop-zone flex-1 overflow-y-auto tactical-scroll p-2.5 space-y-2.5 bg-slate-900/40 min-h-[240px]">
+          </div>
+        </section>
+
+      </div>
+    </div>
+  </main>
+
+  <!-- FLOATING RICH HOVER TOOLTIP (DESKTOP POINTER DEVICES) -->
+  <div id="unitTooltip" class="fixed z-50 hidden max-w-sm w-80 bg-slate-950/95 backdrop-blur-md text-white rounded-xl border border-slate-700 shadow-2xl p-3.5 text-xs">
+    <div class="flex items-start justify-between gap-2 border-b border-slate-800 pb-2">
+      <div>
+        <span id="ttFormation" class="inline-block px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-slate-800 text-amber-300 mb-1">Formation</span>
+        <h3 id="ttName" class="font-bold text-sm text-white leading-snug">Unit Name</h3>
+      </div>
+      <div class="shrink-0 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1 text-right">
+        <div id="ttVehicles" class="font-mono font-extrabold text-sm text-emerald-400">0</div>
+        <div class="text-[9px] uppercase tracking-wider text-slate-400">Vehicles</div>
+      </div>
+    </div>
+    <div class="mt-2.5 space-y-2">
+      <div>
+        <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold mb-0.5">Key Capabilities &amp; Equipment</div>
+        <p id="ttCapabilities" class="text-slate-100 leading-relaxed"></p>
+      </div>
+      <div id="ttMobilityBox" class="hidden rounded-lg p-2 text-[11px] leading-snug"></div>
+      <div id="ttNotesBox" class="bg-amber-500/10 border border-amber-400/30 rounded-lg p-2 text-amber-200 text-[11px] leading-snug">
+        <span class="font-bold text-amber-300">Doctrinal / Crossing Note:</span> <span id="ttNotes"></span>
+      </div>
+      <div class="flex flex-wrap gap-1 pt-0.5" id="ttTags"></div>
+    </div>
+  </div>
+
+  <!-- MODAL: BRIEFING SUMMARY / RESET CONFIRM -->
+  <div id="modalBackdrop" class="fixed inset-0 z-50 hidden bg-black/75 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-slate-900 text-slate-100 rounded-2xl border border-slate-700 shadow-2xl max-w-3xl w-full max-h-[88vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-3.5 bg-slate-950 border-b border-slate-800 flex items-center justify-between">
+        <h3 id="modalTitle" class="font-bold text-base text-white">Modal Title</h3>
+        <button id="btnCloseModal" type="button" class="text-slate-400 hover:text-white text-lg font-bold px-2 cursor-pointer">✕</button>
+      </div>
+      <div id="modalBody" class="p-5 overflow-y-auto tactical-scroll text-sm text-slate-200 space-y-4"></div>
+      <div id="modalFooter" class="px-5 py-3 bg-slate-950 border-t border-slate-800 flex items-center justify-end gap-2"></div>
+    </div>
+  </div>
+
+  <!-- TOAST NOTIFICATION -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      var MAX_CONVOY_VEHICLES = 1800;
+      var STORAGE_KEY = 'wessex_crossing_planner_v5';
+      var IS_TOUCH_DEVICE = false;
+      try {
+        IS_TOUCH_DEVICE = window.matchMedia('(hover: none), (pointer: coarse)').matches;
+      } catch (e) {
+        IS_TOUCH_DEVICE = false;
+      }
+
+      var FORMATION_STYLES = {
+        'Division HQ': {
+          badge: 'bg-purple-950 text-purple-200 border-purple-700',
+          border: 'border-l-purple-400'
+        },
+        'Division Reconnaissance & Heavy Weapons': {
+          badge: 'bg-cyan-950 text-cyan-200 border-cyan-700',
+          border: 'border-l-cyan-400'
+        },
+        '129th Infantry Brigade': {
+          badge: 'bg-emerald-950 text-emerald-200 border-emerald-700',
+          border: 'border-l-emerald-400'
+        },
+        '130th Infantry Brigade': {
+          badge: 'bg-teal-950 text-teal-200 border-teal-700',
+          border: 'border-l-teal-400'
+        },
+        '214th Infantry Brigade': {
+          badge: 'bg-green-950 text-green-200 border-green-700',
+          border: 'border-l-green-400'
+        },
+        'Division Artillery': {
+          badge: 'bg-rose-950 text-rose-200 border-rose-700',
+          border: 'border-l-rose-400'
+        },
+        'Division Engineers & Light Bridging': {
+          badge: 'bg-amber-950 text-amber-200 border-amber-700',
+          border: 'border-l-amber-400'
+        },
+        'Division Logistics': {
+          badge: 'bg-slate-800 text-slate-200 border-slate-600',
+          border: 'border-l-slate-400'
+        },
+        'Division Medical': {
+          badge: 'bg-pink-950 text-pink-200 border-pink-700',
+          border: 'border-l-pink-400'
+        },
+        'Division MPs': {
+          badge: 'bg-indigo-950 text-indigo-200 border-indigo-700',
+          border: 'border-l-indigo-400'
+        },
+        'Attached Corps Armor': {
+          badge: 'bg-orange-950 text-orange-200 border-orange-700',
+          border: 'border-l-orange-400'
+        },
+        'Attached Corps Artillery': {
+          badge: 'bg-red-950 text-red-200 border-red-700',
+          border: 'border-l-red-400'
+        },
+        'Attached Corps Engineering & Medium Bridging': {
+          badge: 'bg-yellow-950 text-yellow-200 border-yellow-700',
+          border: 'border-l-yellow-400'
+        },
+        'Attached Amphibious Transport': {
+          badge: 'bg-sky-950 text-sky-200 border-sky-700',
+          border: 'border-l-sky-400'
+        }
+      };
+
+      // All 44 units reconciled to exact Table G & H headers = 4,420 vehicles
+      var UNITS_DATA = [
+        // 1. Division HQ (110)
+        {
+          id: 'div-hq-signals',
+          name: '43rd Division HQ & Signals Co',
+          formation: 'Division HQ',
+          vehicles: 110,
+          capabilities: 'Command & Control (C2), Divisional Main/Tac HQ, and Divisional Signals communications.',
+          notes: 'Coordinates FPOL with 30 Corps/US MPs, fires, and bridgehead C2 across the Seine.',
+          tags: ['Divisional C2', 'Signals'],
+          metrics: { c2Nodes: 1 }
+        },
+
+        // 2. Division Reconnaissance & Heavy Weapons (370)
+        {
+          id: 'recce-sqn-a',
+          name: '43rd Armoured Recce Regt — A Sqn',
+          formation: 'Division Reconnaissance & Heavy Weapons',
+          vehicles: 70,
+          capabilities: 'Mounted reconnaissance & security squadron (70 vehicles) for route screening and flank security.',
+          notes: '1 of 3 mounted recce squadrons (A, B, C) totaling 210 vehicles.',
+          tags: ['Mounted Recce Sqn', 'Security'],
+          metrics: { recceSqns: 1 }
+        },
+        {
+          id: 'recce-sqn-b',
+          name: '43rd Armoured Recce Regt — B Sqn',
+          formation: 'Division Reconnaissance & Heavy Weapons',
+          vehicles: 70,
+          capabilities: 'Mounted reconnaissance & security squadron (70 vehicles) for route screening and flank security.',
+          notes: '1 of 3 mounted recce squadrons (A, B, C) totaling 210 vehicles.',
+          tags: ['Mounted Recce Sqn', 'Security'],
+          metrics: { recceSqns: 1 }
+        },
+        {
+          id: 'recce-sqn-c',
+          name: '43rd Armoured Recce Regt — C Sqn',
+          formation: 'Division Reconnaissance & Heavy Weapons',
+          vehicles: 70,
+          capabilities: 'Mounted reconnaissance & security squadron (70 vehicles) for route screening and flank security.',
+          notes: '1 of 3 mounted recce squadrons (A, B, C) totaling 210 vehicles.',
+          tags: ['Mounted Recce Sqn', 'Security'],
+          metrics: { recceSqns: 1 }
+        },
+        {
+          id: 'middlesex-mg-a',
+          name: '8th Bn, Middlesex Regt — A MG Co',
+          formation: 'Division Reconnaissance & Heavy Weapons',
+          vehicles: 40,
+          capabilities: 'Vickers heavy machine gun company (40 vehicles) for sustained suppressing fires across wet gaps.',
+          notes: '1 of 3 MG companies in 8th Middlesex (160 vehicles total across 3 MG Cos + 1 Hvy Mortar Btry).',
+          tags: ['Vickers Heavy MG Co'],
+          metrics: { mgCos: 1 }
+        },
+        {
+          id: 'middlesex-mg-b',
+          name: '8th Bn, Middlesex Regt — B MG Co',
+          formation: 'Division Reconnaissance & Heavy Weapons',
+          vehicles: 40,
+          capabilities: 'Vickers heavy machine gun company (40 vehicles) for sustained suppressing fires across wet gaps.',
+          notes: '1 of 3 MG companies in 8th Middlesex (160 vehicles total across 3 MG Cos + 1 Hvy Mortar Btry).',
+          tags: ['Vickers Heavy MG Co'],
+          metrics: { mgCos: 1 }
+        },
+        {
+          id: 'middlesex-mg-c',
+          name: '8th Bn, Middlesex Regt — C MG Co',
+          formation: 'Division Reconnaissance & Heavy Weapons',
+          vehicles: 40,
+          capabilities: 'Vickers heavy machine gun company (40 vehicles) for sustained suppressing fires across wet gaps.',
+          notes: '1 of 3 MG companies in 8th Middlesex (160 vehicles total across 3 MG Cos + 1 Hvy Mortar Btry).',
+          tags: ['Vickers Heavy MG Co'],
+          metrics: { mgCos: 1 }
+        },
+        {
+          id: 'middlesex-mortar',
+          name: '8th Bn, Middlesex Regt — Hvy Mortar Btry',
+          formation: 'Division Reconnaissance & Heavy Weapons',
+          vehicles: 40,
+          capabilities: '4.2-inch heavy mortar battery (40 vehicles) for high-explosive suppression and smoke screening.',
+          notes: 'Vital for obscuring crossing sites at Vernon under enemy observation from Vernonnet escarpments.',
+          tags: ['4.2" Heavy Mortar Btry', 'Smoke'],
+          metrics: { hvyMortarBtrys: 1 }
+        },
+
+        // 3. 129th Infantry Brigade (270)
+        {
+          id: '129-4-somerset',
+          name: '4th Bn, Somerset Light Infantry (129 Bde)',
+          formation: '129th Infantry Brigade',
+          vehicles: 70,
+          capabilities: 'Rifle battalion (~70 vehicles) with 3-inch medium mortars, tracked light armored carriers, and anti-tank guns.',
+          notes: 'Dismounted rifle companies can cross Seine via storm boats, DUKWs, or broken road bridge girders before vehicle bridge opens.',
+          tags: ['Rifle Bn', 'Med Mortars', 'Light Carriers', 'A/T Guns'],
+          metrics: { infBns: 1 }
+        },
+        {
+          id: '129-4-wilts',
+          name: '4th Bn, Wiltshire Regt (129 Bde)',
+          formation: '129th Infantry Brigade',
+          vehicles: 70,
+          capabilities: 'Rifle battalion (~70 vehicles) with 3-inch medium mortars, tracked light armored carriers, and anti-tank guns.',
+          notes: 'Part of 129th Infantry Brigade (270 vehicles total across 3 Bns + Bde HQ/Log).',
+          tags: ['Rifle Bn', 'Med Mortars', 'Light Carriers', 'A/T Guns'],
+          metrics: { infBns: 1 }
+        },
+        {
+          id: '129-5-wilts',
+          name: '5th Bn, Wiltshire Regt (129 Bde)',
+          formation: '129th Infantry Brigade',
+          vehicles: 70,
+          capabilities: 'Rifle battalion (~70 vehicles) with 3-inch medium mortars, tracked light armored carriers, and anti-tank guns.',
+          notes: 'Part of 129th Infantry Brigade (270 vehicles total across 3 Bns + Bde HQ/Log).',
+          tags: ['Rifle Bn', 'Med Mortars', 'Light Carriers', 'A/T Guns'],
+          metrics: { infBns: 1 }
+        },
+        {
+          id: '129-hq',
+          name: '129th Brigade HQ & Logistics',
+          formation: '129th Infantry Brigade',
+          vehicles: 60,
+          capabilities: 'Brigade tactical command post, signals, and brigade transport/logistics echelon (60 vehicles).',
+          notes: 'Supports 129th Infantry Brigade command and resupply.',
+          tags: ['Bde C2', 'Bde Logistics'],
+          metrics: { c2Nodes: 1 }
+        },
+
+        // 4. 130th Infantry Brigade (270)
+        {
+          id: '130-4-dorset',
+          name: '4th Bn, Dorsetshire Regt (130 Bde)',
+          formation: '130th Infantry Brigade',
+          vehicles: 70,
+          capabilities: 'Rifle battalion (~70 vehicles) with 3-inch medium mortars, tracked light armored carriers, and anti-tank guns.',
+          notes: 'Part of 130th Infantry Brigade (270 vehicles total across 3 Bns + Bde HQ/Log).',
+          tags: ['Rifle Bn', 'Med Mortars', 'Light Carriers', 'A/T Guns'],
+          metrics: { infBns: 1 }
+        },
+        {
+          id: '130-5-dorset',
+          name: '5th Bn, Dorsetshire Regt (130 Bde)',
+          formation: '130th Infantry Brigade',
+          vehicles: 70,
+          capabilities: 'Rifle battalion (~70 vehicles) with 3-inch medium mortars, tracked light armored carriers, and anti-tank guns.',
+          notes: 'Part of 130th Infantry Brigade (270 vehicles total across 3 Bns + Bde HQ/Log).',
+          tags: ['Rifle Bn', 'Med Mortars', 'Light Carriers', 'A/T Guns'],
+          metrics: { infBns: 1 }
+        },
+        {
+          id: '130-7-hampshire',
+          name: '7th Bn, Hampshire Regt (130 Bde)',
+          formation: '130th Infantry Brigade',
+          vehicles: 70,
+          capabilities: 'Rifle battalion (~70 vehicles) with 3-inch medium mortars, tracked light armored carriers, and anti-tank guns.',
+          notes: 'Part of 130th Infantry Brigade (270 vehicles total across 3 Bns + Bde HQ/Log).',
+          tags: ['Rifle Bn', 'Med Mortars', 'Light Carriers', 'A/T Guns'],
+          metrics: { infBns: 1 }
+        },
+        {
+          id: '130-hq',
+          name: '130th Brigade HQ & Logistics',
+          formation: '130th Infantry Brigade',
+          vehicles: 60,
+          capabilities: 'Brigade tactical command post, signals, and brigade transport/logistics echelon (60 vehicles).',
+          notes: 'Supports 130th Infantry Brigade command and resupply.',
+          tags: ['Bde C2', 'Bde Logistics'],
+          metrics: { c2Nodes: 1 }
+        },
+
+        // 5. 214th Infantry Brigade (270)
+        {
+          id: '214-1-worcs',
+          name: '1st Bn, Worcestershire Regt (214 Bde)',
+          formation: '214th Infantry Brigade',
+          vehicles: 70,
+          capabilities: 'Rifle battalion (~70 vehicles) with 3-inch medium mortars, tracked light armored carriers, and anti-tank guns.',
+          notes: 'Part of 214th Infantry Brigade (270 vehicles total across 3 Bns + Bde HQ/Log).',
+          tags: ['Rifle Bn', 'Med Mortars', 'Light Carriers', 'A/T Guns'],
+          metrics: { infBns: 1 }
+        },
+        {
+          id: '214-5-dcli',
+          name: "5th Bn, Duke of Cornwall's Light Inf (214 Bde)",
+          formation: '214th Infantry Brigade',
+          vehicles: 70,
+          capabilities: 'Rifle battalion (~70 vehicles) with 3-inch medium mortars, tracked light armored carriers, and anti-tank guns.',
+          notes: 'Part of 214th Infantry Brigade (270 vehicles total across 3 Bns + Bde HQ/Log).',
+          tags: ['Rifle Bn', 'Med Mortars', 'Light Carriers', 'A/T Guns'],
+          metrics: { infBns: 1 }
+        },
+        {
+          id: '214-7-somerset',
+          name: '7th Bn, Somerset Light Infantry (214 Bde)',
+          formation: '214th Infantry Brigade',
+          vehicles: 70,
+          capabilities: 'Rifle battalion (~70 vehicles) with 3-inch medium mortars, tracked light armored carriers, and anti-tank guns.',
+          notes: 'Part of 214th Infantry Brigade (270 vehicles total across 3 Bns + Bde HQ/Log).',
+          tags: ['Rifle Bn', 'Med Mortars', 'Light Carriers', 'A/T Guns'],
+          metrics: { infBns: 1 }
+        },
+        {
+          id: '214-hq',
+          name: '214th Brigade HQ & Logistics',
+          formation: '214th Infantry Brigade',
+          vehicles: 60,
+          capabilities: 'Brigade tactical command post, signals, and brigade transport/logistics echelon (60 vehicles).',
+          notes: 'Supports 214th Infantry Brigade command and resupply.',
+          tags: ['Bde C2', 'Bde Logistics'],
+          metrics: { c2Nodes: 1 }
+        },
+
+        // 6. Division Artillery (730)
+        {
+          id: '94-fa',
+          name: '94th Field Artillery Regt (3 Btrys)',
+          formation: 'Division Artillery',
+          vehicles: 120,
+          capabilities: '24x 25-pdr howitzers (3 batteries of 8), max effective range = 11,500 yds.',
+          notes: '40 vehicles per battery (120 total). Can fire across Seine from west bank to suppress Vernonnet heights.',
+          tags: ['24x Howitzers (11,500 yd)'],
+          metrics: { fieldGuns: 24 }
+        },
+        {
+          id: '112-fa',
+          name: '112th Field Artillery Regt (3 Btrys)',
+          formation: 'Division Artillery',
+          vehicles: 120,
+          capabilities: '24x 25-pdr howitzers (3 batteries of 8), max effective range = 11,500 yds.',
+          notes: '40 vehicles per battery (120 total). Provides direct/general support fires and smoke.',
+          tags: ['24x Howitzers (11,500 yd)'],
+          metrics: { fieldGuns: 24 }
+        },
+        {
+          id: '179-fa',
+          name: '179th Field Artillery Regt (3 Btrys)',
+          formation: 'Division Artillery',
+          vehicles: 120,
+          capabilities: '24x 25-pdr howitzers (3 batteries of 8), max effective range = 11,500 yds.',
+          notes: '40 vehicles per battery (120 total). Completes the division’s 72 field howitzers.',
+          tags: ['24x Howitzers (11,500 yd)'],
+          metrics: { fieldGuns: 24 }
+        },
+        {
+          id: '59-at',
+          name: '59th Anti-Tank Regt (4 Btrys)',
+          formation: 'Division Artillery',
+          vehicles: 100,
+          capabilities: '4 batteries of heavy anti-tank guns (25 vehicles per battery = 100 vehicles).',
+          notes: 'Critical for defeating German armored counterattacks against the far-shore bridgehead.',
+          tags: ['4x Heavy A/T Btrys'],
+          metrics: { atBtrys: 4 }
+        },
+        {
+          id: '110-laa',
+          name: '110th Light Anti-Aircraft Regt (3 Btrys)',
+          formation: 'Division Artillery',
+          vehicles: 150,
+          capabilities: '3 batteries of 18 air defense guns (54 guns total; 50 vehicles per battery = 150 vehicles).',
+          notes: 'Protects congested crossing sites and bridges against Luftwaffe attacks.',
+          tags: ['3x LAA Btrys (54 Guns)'],
+          metrics: { laaBtrys: 3 }
+        },
+        {
+          id: 'cra-hq',
+          name: 'Div Field Arty Regimental HQs & Ammo Echelons',
+          formation: 'Division Artillery',
+          vehicles: 120,
+          capabilities: 'Regimental C2, Commander Royal Artillery (CRA) HQ, Fire Direction, and Artillery Ammunition Support Vehicles.',
+          notes: 'Reconciles the 610 parenthetical battery vehicles (360 Field + 100 A/T + 150 LAA) to the 730 Division Artillery header total.',
+          tags: ['Regt C2', 'Arty Ammo Echelons'],
+          metrics: { c2Nodes: 1 }
+        },
+
+        // 7. Division Engineers & Light Bridging (190)
+        {
+          id: '204-eng',
+          name: '204th Field Eng Co',
+          formation: 'Division Engineers & Light Bridging',
+          vehicles: 40,
+          capabilities: 'Bulldozers (bank ramp grading), assault ferries, stormboats, and mines/obstacle clearance.',
+          notes: 'Divisional Field Eng Co (40 veh). Essential for clearing mines at Pacy and cutting bank ramps at Vernon.',
+          tags: ['Dozers / Ramps', 'Ferries', 'Stormboats', 'Mine Clear'],
+          metrics: { divEngCos: 1 }
+        },
+        {
+          id: '260-eng',
+          name: '260th Field Eng Co',
+          formation: 'Division Engineers & Light Bridging',
+          vehicles: 40,
+          capabilities: 'Bulldozers (bank ramp grading), assault ferries, stormboats, and mines/obstacle clearance.',
+          notes: 'Divisional Field Eng Co (40 veh). Essential for clearing mines at Pacy and cutting bank ramps at Vernon.',
+          tags: ['Dozers / Ramps', 'Ferries', 'Stormboats', 'Mine Clear'],
+          metrics: { divEngCos: 1 }
+        },
+        {
+          id: '553-eng',
+          name: '553rd Field Eng Co',
+          formation: 'Division Engineers & Light Bridging',
+          vehicles: 40,
+          capabilities: 'Bulldozers (bank ramp grading), assault ferries, stormboats, and mines/obstacle clearance.',
+          notes: 'Divisional Field Eng Co (40 veh). Essential for clearing mines at Pacy and cutting bank ramps at Vernon.',
+          tags: ['Dozers / Ramps', 'Ferries', 'Stormboats', 'Mine Clear'],
+          metrics: { divEngCos: 1 }
+        },
+        {
+          id: '207-eng',
+          name: '207th Field Park Eng Co',
+          formation: 'Division Engineers & Light Bridging',
+          vehicles: 35,
+          capabilities: 'Divisional engineer stores, dozers, and heavy plant/bridging equipment support.',
+          notes: 'Supports divisional field companies and bridging platoons (190 veh total for Div Eng & Light Bridging).',
+          tags: ['Div Eng Stores', 'Dozers & Plant'],
+          metrics: { divEngCos: 1 }
+        },
+        {
+          id: '13-bridging',
+          name: '13th Bridging Platoon',
+          formation: 'Division Engineers & Light Bridging',
+          vehicles: 35,
+          capabilities: 'Two Class 9 Folding Boat Equipment (FBE) bridges for light wheeled and tracked vehicles (spans 250 yds in 8–10 hrs uncontested).',
+          notes: 'Required by XXX Corps order (Class 9 + Class 40 bridge). Cannot carry tanks (tanks require Class 40).',
+          tags: ['2x Class 9 FBE Bridges (8–10h)'],
+          metrics: { class9Bridges: 2 }
+        },
+
+        // 8. Division Logistics (760)
+        {
+          id: '54-trk',
+          name: '54th Truck Co (3-Ton)',
+          formation: 'Division Logistics',
+          vehicles: 150,
+          capabilities: '3-ton cargo trucks carrying all classes of supply (fuel, ammunition, rations).',
+          notes: '1 of 4 truck companies (600 trucks total). Division logistics carries 120 hours of fighting supply.',
+          tags: ['3-Ton Trucks', 'All Classes Supply'],
+          metrics: { trkCos: 1 }
+        },
+        {
+          id: '504-trk',
+          name: '504th Truck Co (3-Ton)',
+          formation: 'Division Logistics',
+          vehicles: 150,
+          capabilities: '3-ton cargo trucks carrying all classes of supply (fuel, ammunition, rations).',
+          notes: '1 of 4 truck companies (600 trucks total). Division logistics carries 120 hours of fighting supply.',
+          tags: ['3-Ton Trucks', 'All Classes Supply'],
+          metrics: { trkCos: 1 }
+        },
+        {
+          id: '505-trk',
+          name: '505th Truck Co (3-Ton)',
+          formation: 'Division Logistics',
+          vehicles: 150,
+          capabilities: '3-ton cargo trucks carrying all classes of supply (fuel, ammunition, rations).',
+          notes: '1 of 4 truck companies (600 trucks total). Division logistics carries 120 hours of fighting supply.',
+          tags: ['3-Ton Trucks', 'All Classes Supply'],
+          metrics: { trkCos: 1 }
+        },
+        {
+          id: '506-trk',
+          name: '506th Truck Co (3-Ton)',
+          formation: 'Division Logistics',
+          vehicles: 150,
+          capabilities: '3-ton cargo trucks carrying all classes of supply (fuel, ammunition, rations).',
+          notes: '1 of 4 truck companies (600 trucks total). Division logistics carries 120 hours of fighting supply.',
+          tags: ['3-Ton Trucks', 'All Classes Supply'],
+          metrics: { trkCos: 1 }
+        },
+        {
+          id: 'crasc-hq',
+          name: 'Div RASC HQ & Second-Line Support Echelon',
+          formation: 'Division Logistics',
+          vehicles: 160,
+          capabilities: 'Divisional logistics C2, REME workshops, and second-line supply/POL support.',
+          notes: 'Reconciles the 600 3-ton trucks (4 x 150) to the 760 Division Logistics header total.',
+          tags: ['Logistics C2 & Workshops'],
+          metrics: { logSupport: 1 }
+        },
+
+        // 9. Division Medical (120)
+        {
+          id: 'med-129-14',
+          name: '129th Field Ambulance & 14th Aid Station',
+          formation: 'Division Medical',
+          vehicles: 40,
+          capabilities: 'Ambulances and forward medical aid station (40 vehicles combined) for casualty evacuation & triage.',
+          notes: 'Supports 129th Brigade / crossing site casualty evacuation.',
+          tags: ['Ambulances', 'Medical Aid Station'],
+          metrics: { medGroups: 1 }
+        },
+        {
+          id: 'med-130-15',
+          name: '130th Field Ambulance & 15th Aid Station',
+          formation: 'Division Medical',
+          vehicles: 40,
+          capabilities: 'Ambulances and forward medical aid station (40 vehicles combined) for casualty evacuation & triage.',
+          notes: 'Supports 130th Brigade / crossing site casualty evacuation.',
+          tags: ['Ambulances', 'Medical Aid Station'],
+          metrics: { medGroups: 1 }
+        },
+        {
+          id: 'med-213-38',
+          name: '213th Field Ambulance & 38th Aid Station',
+          formation: 'Division Medical',
+          vehicles: 40,
+          capabilities: 'Ambulances and forward medical aid station (40 vehicles combined) for casualty evacuation & triage.',
+          notes: 'Supports 214th Brigade / crossing site casualty evacuation.',
+          tags: ['Ambulances', 'Medical Aid Station'],
+          metrics: { medGroups: 1 }
+        },
+
+        // 10. Division MPs (40)
+        {
+          id: '43-mp',
+          name: '43rd Division MP Co (3 Plts + HQ)',
+          formation: 'Division MPs',
+          vehicles: 40,
+          capabilities: 'Three MP platoons (12 vehicles each) + Co HQ (4 vehicles) for traffic control, route security, and FPOL coordination.',
+          notes: 'Essential for managing the single 35-mile road (Breteuil–Pacy–Vernon) through US XIX & XV Corps zones and bridgehead approaches.',
+          tags: ['Traffic Control', 'Route Security', 'FPOL Coord'],
+          metrics: { mpPlts: 3 }
+        },
+
+        // 11. Attached Corps Armor (200)
+        {
+          id: '15-19-hussars',
+          name: '15th/19th The King’s Royal Hussars',
+          formation: 'Attached Corps Armor',
+          vehicles: 90,
+          capabilities: 'Light tanks (90 vehicles) for armored reconnaissance, flank security, and mobile fires.',
+          notes: 'MANDATORY: All tanks require a Class 40 bridge or Class 40 ferry to cross a wet gap.',
+          tags: ['Light Tanks (90)', 'Requires Class 40'],
+          metrics: { lightTankVeh: 90, requiresClass40: true }
+        },
+        {
+          id: '4-7-dragoon',
+          name: '4th/7th Royal Dragoon Guards',
+          formation: 'Attached Corps Armor',
+          vehicles: 110,
+          capabilities: 'Medium tanks (110 vehicles) for heavy anti-armor punch and bridgehead counterattack defense.',
+          notes: 'MANDATORY: All tanks require a Class 40 bridge or Class 40 ferry to cross a wet gap.',
+          tags: ['Medium Tanks (110)', 'Requires Class 40'],
+          metrics: { medTankVeh: 110, requiresClass40: true }
+        },
+
+        // 12. Attached Corps Artillery (120)
+        {
+          id: '121-med-arty',
+          name: '121st Medium Regt (2 Btrys / 4 Plts)',
+          formation: 'Attached Corps Artillery',
+          vehicles: 120,
+          capabilities: '16x medium guns (two batteries of 8, four platoons of 4), max effective range = 18,100 yds.',
+          notes: '60 vehicles per battery (30 per platoon). Long-range counter-battery and deep interdiction beyond Vernonnet.',
+          tags: ['16x Medium Guns (18,100 yd)'],
+          metrics: { medGuns: 16 }
+        },
+
+        // 13. Attached Corps Engineering & Medium Bridging (840)
+        {
+          id: '11-fld-eng',
+          name: '11th Field Eng Co (Class 40 Short Gap)',
+          formation: 'Attached Corps Engineering & Medium Bridging',
+          vehicles: 40,
+          capabilities: 'Short gap crossing, Class 40 capacity — takes 3 hours (uncontested) to span a 30-yd gap.',
+          notes: 'CRITICAL FOR PACY: The demolished bridge over the Eure River at Pacy is ~30 yards wide with mined approaches.',
+          tags: ['Class 40 Short Gap (30 yd / 3h)'],
+          metrics: { shortGapClass40: 1 }
+        },
+        {
+          id: '582-fld-eng',
+          name: '582nd Field Eng Co (Class 40 Ferries)',
+          formation: 'Attached Corps Engineering & Medium Bridging',
+          vehicles: 50,
+          capabilities: 'Class 40 heavy ferries — capable of ferrying 100 tanks per 24 hours across the Seine.',
+          notes: 'Allows medium/light tanks to cross the Seine before the 24–36 hr Class 40 Pontoon Bridge is completed.',
+          tags: ['Class 40 Ferries (100 Tanks/24h)'],
+          metrics: { class40FerryCap: 100 }
+        },
+        {
+          id: '584-fld-eng',
+          name: '584th Field Eng Co (Class 40 Ferries)',
+          formation: 'Attached Corps Engineering & Medium Bridging',
+          vehicles: 50,
+          capabilities: 'Class 40 heavy ferries — capable of ferrying 100 tanks per 24 hours across the Seine.',
+          notes: 'Combined with 582nd Field Eng Co, provides 200 tanks/24h ferry capacity across the Seine.',
+          tags: ['Class 40 Ferries (100 Tanks/24h)'],
+          metrics: { class40FerryCap: 100 }
+        },
+        {
+          id: '583-fld-eng',
+          name: '583rd Field Eng Co (Infantry Storm Boats)',
+          formation: 'Attached Corps Engineering & Medium Bridging',
+          vehicles: 50,
+          capabilities: 'Light motorboats capable of transporting one infantry company per lift across the river.',
+          notes: 'Primary rapid assault crossing means for seizing the Vernonnet far shore.',
+          tags: ['Storm Boats (1 Inf Co/Lift)'],
+          metrics: { stormBoatLiftCos: 1 }
+        },
+        {
+          id: '297-fld-park',
+          name: '297th Field Park Eng Co (General Eng)',
+          formation: 'Attached Corps Engineering & Medium Bridging',
+          vehicles: 310,
+          capabilities: 'Corps general engineering support, heavy plant, bulldozers, and bridging park reserves (310 vehicles).',
+          notes: 'Supports route/bank preparation, rubble clearance, and sustained bridging operations.',
+          tags: ['General Engineering (310 Veh)'],
+          metrics: { corpsGenEng: 1 }
+        },
+        {
+          id: '7-army-fld-eng',
+          name: '7th Army Field Eng (2x Class 40 Pontoon Bridges)',
+          formation: 'Attached Corps Engineering & Medium Bridging',
+          vehicles: 340,
+          capabilities: 'Two Class 40 Bailey Pontoon Bridges — takes 24–36 hours (uncontested) to span 250 yds.',
+          notes: 'MANDATORY MISSION OBJECTIVE: Needed for XXX Corps FPOL (2 Armd Divs, 1 Armd Bde, 1 Inf Div).',
+          tags: ['2x Class 40 Bridges (24–36h)'],
+          metrics: { class40Bridges: 2 }
+        },
+
+        // 14. Attached Amphibious Transport (130)
+        {
+          id: '536-amphib',
+          name: '536th Amphibian Co (-) (96 DUKWs)',
+          formation: 'Attached Amphibious Transport',
+          vehicles: 130,
+          capabilities: '96 DUKW amphibious trucks + 34 support vehicles. 8 DUKWs lift 1 infantry company (12 companies total lift).',
+          notes: 'CONSTRAINT: Requires gradual bank gradients. Steep riverbanks at Vernon require engineer dozers to cut entry/exit ramps.',
+          tags: ['96 DUKWs (12 Inf Co Lift)', 'Needs Gradual Banks'],
+          metrics: { dukws: 96, dukwLiftCos: 12 }
+        }
+      ];
+
+      var UNIT_MAP = {};
+      for (var i = 0; i < UNITS_DATA.length; i++) {
+        UNIT_MAP[UNITS_DATA[i].id] = UNITS_DATA[i];
+      }
+
+      var TOTAL_DIVISION_VEHICLES = UNITS_DATA.reduce(function (acc, u) {
+        return acc + u.vehicles;
+      }, 0);
+
+      var boardState = {
+        bank: UNITS_DATA.map(function (u) { return u.id; }),
+        convoy1: [],
+        convoy2: [],
+        convoy3: []
+      };
+
+      var expandedUnitIds = {};
+      var mobileActiveView = 'all';
+      var draggedUnitId = null;
+
+      var mobilityReport = {
+        convoys: {},
+        totalBlockers: 0,
+        totalCautions: 0,
+        mission: {
+          pacyBridged: false,
+          assaultMeansScheduled: false,
+          class9Scheduled: false,
+          class40Scheduled: false
+        }
+      };
+
+      function showRuntimeError(msg) {
+        var el = document.getElementById('runtimeErrorBanner');
+        if (el) {
+          el.textContent = 'Planner Error: ' + msg;
+          el.classList.remove('hidden');
+        }
+      }
+
+      function getDefaultState() {
+        return {
+          bank: UNITS_DATA.map(function (u) { return u.id; }),
+          convoy1: [],
+          convoy2: [],
+          convoy3: []
+        };
+      }
+
+      /**
+       * Self-healing validator: guarantees all 44 units exist exactly once
+       * across bank + convoy1 + convoy2 + convoy3.
+       */
+      function ensureCompleteUnitSet(rawState) {
+        var zones = ['bank', 'convoy1', 'convoy2', 'convoy3'];
+        var clean = { bank: [], convoy1: [], convoy2: [], convoy3: [] };
+        var seen = {};
+
+        if (rawState && typeof rawState === 'object') {
+          zones.forEach(function (z) {
+            if (Array.isArray(rawState[z])) {
+              rawState[z].forEach(function (id) {
+                if (UNIT_MAP[id] && !seen[id]) {
+                  seen[id] = true;
+                  clean[z].push(id);
+                }
+              });
+            }
+          });
+        }
+
+        // Restore any missing units into the Available Units Bank in canonical order
+        UNITS_DATA.forEach(function (u) {
+          if (!seen[u.id]) {
+            seen[u.id] = true;
+            clean.bank.push(u.id);
+          }
+        });
+
+        return clean;
+      }
+
+      function markStorageSandboxed() {
+        var notice = document.getElementById('sandboxStorageNotice');
+        var badge = document.getElementById('storageModeBadge');
+        if (notice) notice.classList.remove('hidden');
+        if (badge) {
+          badge.className = 'text-amber-400 font-medium flex items-center gap-1';
+          badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-amber-400 inline-block"></span> Sandboxed (Use Export)';
+        }
+      }
+
+      function loadFromLocalStorage() {
+        try {
+          var raw = window.localStorage.getItem(STORAGE_KEY);
+          if (!raw) {
+            boardState = getDefaultState();
+            return;
+          }
+          var parsed = JSON.parse(raw);
+          boardState = ensureCompleteUnitSet(parsed.state || parsed);
+          if (parsed && parsed.savedAt) {
+            var lbl = document.getElementById('lastSavedLabel');
+            if (lbl) {
+              lbl.textContent = 'Saved ' + new Date(parsed.savedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            }
+          }
+        } catch (err) {
+          boardState = getDefaultState();
+          markStorageSandboxed();
+        }
+      }
+
+      function saveToLocalStorage(showFeedback) {
+        try {
+          var payload = {
+            savedAt: new Date().toISOString(),
+            state: boardState
+          };
+          window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+          var lbl = document.getElementById('lastSavedLabel');
+          if (lbl) {
+            lbl.textContent = 'Saved ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+          }
+          if (showFeedback) {
+            showToast('Convoy organization saved to browser storage.', 'success');
+          }
+        } catch (err) {
+          markStorageSandboxed();
+          if (showFeedback) {
+            showToast('Storage blocked by host frame. Use Export JSON to save a backup.', 'error');
+          }
+        }
+      }
+
+      function computeCapabilitySummary(unitIds) {
+        var summary = {
+          c2Nodes: 0,
+          recceSqns: 0,
+          mgCos: 0,
+          hvyMortarBtrys: 0,
+          infBns: 0,
+          fieldGuns: 0,
+          medGuns: 0,
+          atBtrys: 0,
+          laaBtrys: 0,
+          divEngCos: 0,
+          corpsGenEng: 0,
+          class9Bridges: 0,
+          shortGapClass40: 0,
+          class40FerryCap: 0,
+          class40Bridges: 0,
+          stormBoatLiftCos: 0,
+          dukws: 0,
+          dukwLiftCos: 0,
+          trkCos: 0,
+          logSupport: 0,
+          medGroups: 0,
+          mpPlts: 0,
+          lightTankVeh: 0,
+          medTankVeh: 0,
+          requiresClass40Units: []
+        };
+
+        unitIds.forEach(function (id) {
+          var u = UNIT_MAP[id];
+          if (!u) return;
+          var m = u.metrics || {};
+          summary.c2Nodes += m.c2Nodes || 0;
+          summary.recceSqns += m.recceSqns || 0;
+          summary.mgCos += m.mgCos || 0;
+          summary.hvyMortarBtrys += m.hvyMortarBtrys || 0;
+          summary.infBns += m.infBns || 0;
+          summary.fieldGuns += m.fieldGuns || 0;
+          summary.medGuns += m.medGuns || 0;
+          summary.atBtrys += m.atBtrys || 0;
+          summary.laaBtrys += m.laaBtrys || 0;
+          summary.divEngCos += m.divEngCos || 0;
+          summary.corpsGenEng += m.corpsGenEng || 0;
+          summary.class9Bridges += m.class9Bridges || 0;
+          summary.shortGapClass40 += m.shortGapClass40 || 0;
+          summary.class40FerryCap += m.class40FerryCap || 0;
+          summary.class40Bridges += m.class40Bridges || 0;
+          summary.stormBoatLiftCos += m.stormBoatLiftCos || 0;
+          summary.dukws += m.dukws || 0;
+          summary.dukwLiftCos += m.dukwLiftCos || 0;
+          summary.trkCos += m.trkCos || 0;
+          summary.logSupport += m.logSupport || 0;
+          summary.medGroups += m.medGroups || 0;
+          summary.mpPlts += m.mpPlts || 0;
+          summary.lightTankVeh += m.lightTankVeh || 0;
+          summary.medTankVeh += m.medTankVeh || 0;
+          if (m.requiresClass40) {
+            summary.requiresClass40Units.push(u.name);
+          }
+        });
+
+        return summary;
+      }
+
+      /**
+       * Cumulative mobility & gap-crossing rule engine across Convoy 1 -> 2 -> 3
+       */
+      function evaluateCumulativeMobility() {
+        var order = ['convoy1', 'convoy2', 'convoy3'];
+        var cum = {
+          pacyClass40: false,
+          divEngOrMineClear: false,
+          seineClass9: false,
+          seineClass40Ferry: false,
+          seineClass40Bridge: false,
+          seineAssaultLift: false
+        };
+
+        var report = {
+          convoys: {},
+          totalBlockers: 0,
+          totalCautions: 0,
+          mission: {
+            pacyBridged: false,
+            assaultMeansScheduled: false,
+            class9Scheduled: false,
+            class40Scheduled: false
+          }
+        };
+
+        order.forEach(function (zone, idx) {
+          var ids = boardState[zone] || [];
+          var caps = computeCapabilitySummary(ids);
+          var columnIssues = [];
+          var unitAlerts = {};
+
+          function addUnitAlert(unitId, severity, message) {
+            if (!unitAlerts[unitId]) unitAlerts[unitId] = [];
+            unitAlerts[unitId].push({ severity: severity, message: message });
+          }
+
+          if (caps.shortGapClass40 > 0) cum.pacyClass40 = true;
+          if (caps.divEngCos > 0 || caps.corpsGenEng > 0) cum.divEngOrMineClear = true;
+          if (caps.class9Bridges > 0) cum.seineClass9 = true;
+          if (caps.class40FerryCap > 0) cum.seineClass40Ferry = true;
+          if (caps.class40Bridges > 0) cum.seineClass40Bridge = true;
+          if (caps.stormBoatLiftCos > 0 || caps.dukws > 0 || caps.divEngCos > 0) cum.seineAssaultLift = true;
+
+          if (ids.length > 0) {
+            var hasNonAmphibVeh = ids.some(function (id) {
+              return id !== '536-amphib' && (UNIT_MAP[id] && UNIT_MAP[id].vehicles > 0);
+            });
+
+            // 1. Eure River at Pacy (30-yd demolished bridge & mined approaches)
+            if (hasNonAmphibVeh && !cum.pacyClass40) {
+              columnIssues.push({
+                severity: 'blocker',
+                title: 'Eure River (Pacy 30-yd Gap) Unbridged',
+                detail: 'Vehicles cannot cross the demolished bridge at Pacy without 11th Field Eng Co (Class 40 Short Gap) in this or an earlier convoy.'
+              });
+              ids.forEach(function (id) {
+                if (id !== '536-amphib' && id !== '11-fld-eng') {
+                  addUnitAlert(id, 'blocker', 'Blocked at Pacy (Eure 30 yd): No Class 40 Short Gap Bridge (11th Fld Eng) in this or prior serial.');
+                }
+              });
+            } else if (hasNonAmphibVeh && !cum.divEngOrMineClear) {
+              columnIssues.push({
+                severity: 'caution',
+                title: 'Pacy Mined Approaches — No Mine-Clearing Engineers',
+                detail: 'Pacy bridge approaches are reported mined; include Divisional Field Engineers or 297th Fld Park Eng in this or an earlier convoy.'
+              });
+            }
+
+            // 2. Heavy Armor at Seine (Requires Class 40 Ferry or Pontoon Bridge)
+            var tankIds = ids.filter(function (id) {
+              return UNIT_MAP[id] && UNIT_MAP[id].metrics && UNIT_MAP[id].metrics.requiresClass40;
+            });
+            if (tankIds.length > 0 && !cum.seineClass40Ferry && !cum.seineClass40Bridge) {
+              columnIssues.push({
+                severity: 'blocker',
+                title: 'Armor Stranded at Seine (Class 40 Required)',
+                detail: 'Tanks cannot use Class 9 FBE bridges. Schedule 582nd/584th Class 40 Ferries or 7th Army Fld Eng (Class 40 Bridge) in this or an earlier convoy.'
+              });
+              tankIds.forEach(function (id) {
+                addUnitAlert(id, 'blocker', 'No Class 40 Seine ferry or pontoon bridge in this or an earlier serial.');
+              });
+            }
+
+            // 3. General Wheeled/Tracked Vehicles at Seine (Requires Class 9 or Class 40 crossing)
+            var generalVehIds = ids.filter(function (id) {
+              var u = UNIT_MAP[id];
+              if (!u) return false;
+              var isBridgingOrAssault = (
+                id === '536-amphib' ||
+                id === '583-fld-eng' ||
+                id === '13-bridging' ||
+                id === '582-fld-eng' ||
+                id === '584-fld-eng' ||
+                id === '7-army-fld-eng' ||
+                id === '11-fld-eng' ||
+                (u.metrics && u.metrics.divEngCos > 0)
+              );
+              return !isBridgingOrAssault && !(u.metrics && u.metrics.requiresClass40);
+            });
+
+            if (generalVehIds.length > 0 && !cum.seineClass9 && !cum.seineClass40Ferry && !cum.seineClass40Bridge) {
+              columnIssues.push({
+                severity: 'blocker',
+                title: 'Vehicles Lack Seine Bridge / Ferry Platform',
+                detail: 'No Class 9 FBE bridge (13th Bridging Plt) or Class 40 ferry/bridge is scheduled in this or an earlier convoy to carry organic vehicles across the 250-yd Seine.'
+              });
+              generalVehIds.forEach(function (id) {
+                addUnitAlert(id, 'blocker', 'No Seine vehicle bridge (Class 9/40) or Class 40 ferry in this or an earlier serial.');
+              });
+            }
+
+            // 4. Heavy Artillery / 3-Ton Trucks relying solely on Class 9 without Class 40
+            var heavySupportIds = ids.filter(function (id) {
+              return id === '121-med-arty' || (UNIT_MAP[id] && UNIT_MAP[id].metrics && UNIT_MAP[id].metrics.trkCos > 0);
+            });
+            if (heavySupportIds.length > 0 && cum.seineClass9 && !cum.seineClass40Ferry && !cum.seineClass40Bridge) {
+              columnIssues.push({
+                severity: 'caution',
+                title: 'Heavy Guns / Loaded Trucks on Class 9 Only',
+                detail: 'Class 9 FBE bridges are rated for light wheeled/tracked vehicles; schedule Class 40 bridging/ferries before moving heavy medium guns or bulk resupply across.'
+              });
+              heavySupportIds.forEach(function (id) {
+                addUnitAlert(id, 'caution', 'Only Class 9 FBE scheduled so far; heavy loads require Class 40 bridge/ferry.');
+              });
+            }
+
+            // 5. DUKWs & Steep Seine Bank Gradients
+            if (ids.indexOf('536-amphib') !== -1 && !cum.divEngOrMineClear) {
+              columnIssues.push({
+                severity: 'caution',
+                title: 'DUKWs Without Dozers for Steep Vernon Banks',
+                detail: '536th Amphibian Co requires gradual bank gradients, while Vernon has steep riverbanks. Pair with Divisional Field Engineers (dozers) to cut ramps.'
+              });
+              addUnitAlert('536-amphib', 'caution', 'Steep banks at Vernon: schedule Divisional Field Eng Co dozers to grade entry/exit ramps.');
+            }
+
+            // 6. Bridging without bank preparation engineers
+            if ((caps.class9Bridges > 0 || caps.class40Bridges > 0 || caps.class40FerryCap > 0) && !cum.divEngOrMineClear) {
+              columnIssues.push({
+                severity: 'caution',
+                title: 'Bridging Scheduled Without Bank-Prep Engineers',
+                detail: 'Include Divisional Field Engineers or 297th Field Park Eng Co to grade steep riverbanks and clear rubble at Vernon.'
+              });
+            }
+
+            // 7. End-of-plan Mission Check on Convoy 3
+            if (idx === 2) {
+              if (!cum.seineClass9 || !cum.seineClass40Bridge) {
+                columnIssues.push({
+                  severity: 'caution',
+                  title: 'Corps Mission Objective Incomplete',
+                  detail: 'XXX Corps requires BOTH a Class 9 bridge (13th Bridging Plt) and a Class 40 bridge (7th Army Fld Eng) across the Seine.'
+                });
+              }
+            }
+          }
+
+          var bCount = columnIssues.filter(function (i) { return i.severity === 'blocker'; }).length;
+          var cCount = columnIssues.filter(function (i) { return i.severity === 'caution'; }).length;
+          report.totalBlockers += bCount;
+          report.totalCautions += cCount;
+
+          report.convoys[zone] = {
+            status: ids.length === 0 ? 'empty' : (bCount > 0 ? 'blocker' : (cCount > 0 ? 'caution' : 'clear')),
+            issues: columnIssues,
+            unitAlerts: unitAlerts
+          };
+        });
+
+        report.mission.pacyBridged = cum.pacyClass40;
+        report.mission.assaultMeansScheduled = cum.seineAssaultLift;
+        report.mission.class9Scheduled = cum.seineClass9;
+        report.mission.class40Scheduled = cum.seineClass40Bridge;
+
+        return report;
+      }
+
+      function populateFormationDropdown() {
+        var select = document.getElementById('bankFormationFilter');
+        if (!select) return;
+
+        var totals = {};
+        UNITS_DATA.forEach(function (u) {
+          totals[u.formation] = (totals[u.formation] || 0) + u.vehicles;
+        });
+
+        Object.keys(totals).forEach(function (formation) {
+          var opt = document.createElement('option');
+          opt.value = formation;
+          opt.textContent = formation + ' (' + totals[formation].toLocaleString() + ' veh)';
+          select.appendChild(opt);
+        });
+      }
+
+      function renderBoard() {
+        mobilityReport = evaluateCumulativeMobility();
+        renderBankColumn();
+        ['convoy1', 'convoy2', 'convoy3'].forEach(function (z) {
+          renderConvoyColumn(z);
+        });
+        updateGlobalTelemetry();
+      }
+
+      function renderBankColumn() {
+        var zoneEl = document.getElementById('zone-bank');
+        if (!zoneEl) return;
+
+        var searchInput = document.getElementById('bankSearchInput');
+        var filterSelect = document.getElementById('bankFormationFilter');
+        var searchQuery = searchInput ? searchInput.value.trim().toLowerCase() : '';
+        var selectedFormation = filterSelect ? filterSelect.value : 'ALL';
+
+        var bankIds = boardState.bank || [];
+        var bankVehTotal = bankIds.reduce(function (sum, id) {
+          return sum + (UNIT_MAP[id] ? UNIT_MAP[id].vehicles : 0);
+        }, 0);
+
+        var bankVehEl = document.getElementById('bankVehicleCount');
+        var bankUnitEl = document.getElementById('bankUnitCount');
+        if (bankVehEl) bankVehEl.textContent = bankVehTotal.toLocaleString();
+        if (bankUnitEl) bankUnitEl.textContent = String(bankIds.length);
+
+        var filteredIds = bankIds.filter(function (id) {
+          var u = UNIT_MAP[id];
+          if (!u) return false;
+          if (selectedFormation !== 'ALL' && u.formation !== selectedFormation) return false;
+          if (!searchQuery) return true;
+          var haystack = (u.name + ' ' + u.formation + ' ' + u.capabilities + ' ' + u.notes + ' ' + u.tags.join(' ')).toLowerCase();
+          return haystack.indexOf(searchQuery) !== -1;
+        });
+
+        zoneEl.innerHTML = '';
+
+        if (filteredIds.length === 0) {
+          var emptyMsg = document.createElement('div');
+          emptyMsg.className = 'h-40 rounded-xl border-2 border-dashed border-slate-800 flex flex-col items-center justify-center text-center p-4 text-xs text-slate-400';
+          emptyMsg.innerHTML = bankIds.length === 0
+            ? '<span class="font-semibold text-emerald-400">All 44 units assigned!</span><span class="mt-1">Drop units back here or click Bank to unassign.</span>'
+            : '<span class="font-semibold text-slate-300">No units match current filter</span><span class="mt-1">Clear search or select "All Formations".</span>';
+          zoneEl.appendChild(emptyMsg);
+          return;
+        }
+
+        filteredIds.forEach(function (id) {
+          var u = UNIT_MAP[id];
+          if (u) {
+            zoneEl.appendChild(createUnitCard(u, 'bank'));
+          }
+        });
+      }
+
+      function renderConvoyColumn(zone) {
+        var ids = boardState[zone] || [];
+        var totalVeh = ids.reduce(function (sum, id) {
+          return sum + (UNIT_MAP[id] ? UNIT_MAP[id].vehicles : 0);
+        }, 0);
+
+        var remaining = MAX_CONVOY_VEHICLES - totalVeh;
+        var pct = Math.min(100, Math.round((totalVeh / MAX_CONVOY_VEHICLES) * 100));
+        var isOver = totalVeh > MAX_CONVOY_VEHICLES;
+
+        var countEl = document.getElementById('count-' + zone);
+        var unitCountEl = document.getElementById('unitCount-' + zone);
+        var remEl = document.getElementById('rem-' + zone);
+        var barEl = document.getElementById('bar-' + zone);
+        var warnEl = document.getElementById('warn-' + zone);
+        var overEl = document.getElementById('over-' + zone);
+        var headerEl = document.getElementById('header-' + zone);
+
+        if (countEl) countEl.textContent = totalVeh.toLocaleString();
+        if (unitCountEl) unitCountEl.textContent = String(ids.length);
+
+        if (isOver) {
+          if (remEl) {
+            remEl.textContent = Math.abs(remaining).toLocaleString() + ' over limit (' + Math.round((totalVeh / MAX_CONVOY_VEHICLES) * 100) + '%)';
+            remEl.className = 'text-[11px] font-mono text-red-400 font-bold mt-1';
+          }
+          if (barEl) {
+            barEl.style.width = '100%';
+            barEl.className = 'h-full rounded-full bg-red-500 transition-all duration-200';
+          }
+          if (warnEl) warnEl.classList.remove('hidden');
+          if (overEl) overEl.textContent = '+' + Math.abs(remaining).toLocaleString() + ' vehicles';
+          if (headerEl) headerEl.classList.add('bg-red-950/60');
+        } else {
+          if (remEl) {
+            remEl.textContent = remaining.toLocaleString() + ' remaining (' + pct + '%)';
+            remEl.className = pct >= 90
+              ? 'text-[11px] font-mono text-amber-300 font-semibold mt-1'
+              : 'text-[11px] font-mono text-emerald-400 mt-1';
+          }
+          if (barEl) {
+            barEl.style.width = pct + '%';
+            barEl.className = pct >= 90
+              ? 'h-full rounded-full bg-amber-400 transition-all duration-200'
+              : 'h-full rounded-full bg-emerald-400 transition-all duration-200';
+          }
+          if (warnEl) warnEl.classList.add('hidden');
+          if (headerEl) headerEl.classList.remove('bg-red-950/60');
+        }
+
+        // Mobility Status Box
+        var mobEl = document.getElementById('mobility-' + zone);
+        var diag = mobilityReport.convoys[zone] || { status: 'empty', issues: [] };
+        if (mobEl) {
+          if (diag.status === 'empty') {
+            mobEl.className = 'rounded-lg border border-slate-800 bg-slate-900/90 p-2 text-[11px] text-slate-400';
+            mobEl.innerHTML = '<span class="font-semibold text-slate-300">Mobility &amp; Crossing:</span> Awaiting units.';
+          } else if (diag.status === 'clear') {
+            mobEl.className = 'rounded-lg border border-emerald-700/70 bg-emerald-950/40 p-2 text-[11px] text-emerald-200';
+            mobEl.innerHTML = '<span class="font-bold text-emerald-300">✓ Mobility Clear:</span> All assigned units have required gap-crossing platforms in this or a preceding convoy.';
+          } else {
+            var hasB = diag.status === 'blocker';
+            mobEl.className = hasB
+              ? 'rounded-lg border border-red-600/80 bg-red-950/50 p-2 text-[11px] text-red-100 space-y-1.5'
+              : 'rounded-lg border border-amber-600/70 bg-amber-950/40 p-2 text-[11px] text-amber-100 space-y-1.5';
+            mobEl.innerHTML = diag.issues.map(function (iss) {
+              var badge = iss.severity === 'blocker' ? '⛔' : '⚠';
+              return '<div><div class="font-bold">' + badge + ' ' + iss.title + '</div><div class="opacity-90 leading-snug">' + iss.detail + '</div></div>';
+            }).join('');
+          }
+        }
+
+        // Column Capability Rollup
+        var capsEl = document.getElementById('caps-' + zone);
+        if (capsEl) {
+          if (ids.length === 0) {
+            capsEl.innerHTML = '<div class="text-[11px] text-slate-500 italic py-1">Drag units here or click + C' + zone.slice(-1) + ' on any card to build this convoy.</div>';
+          } else {
+            var c = computeCapabilitySummary(ids);
+            var pills = [];
+            if (c.infBns) pills.push('Infantry: ' + c.infBns + ' Bn' + (c.infBns > 1 ? 's' : ''));
+            if (c.recceSqns) pills.push('Recce: ' + c.recceSqns + ' Sqn' + (c.recceSqns > 1 ? 's' : ''));
+            if (c.mgCos) pills.push('Heavy MG: ' + c.mgCos + ' Co' + (c.mgCos > 1 ? 's' : ''));
+            if (c.hvyMortarBtrys) pills.push('4.2" Mortar: ' + c.hvyMortarBtrys + ' Btry');
+            if (c.fieldGuns) pills.push('25-pdr Guns: ' + c.fieldGuns);
+            if (c.medGuns) pills.push('Med Guns: ' + c.medGuns);
+            if (c.atBtrys) pills.push('Heavy A/T: ' + c.atBtrys + ' Btrys');
+            if (c.laaBtrys) pills.push('LAA: ' + c.laaBtrys + ' Btrys');
+            if (c.lightTankVeh) pills.push('Light Armor: ' + c.lightTankVeh + ' veh');
+            if (c.medTankVeh) pills.push('Med Armor: ' + c.medTankVeh + ' veh');
+            if (c.shortGapClass40) pills.push('Class 40 Short Gap (30 yd)');
+            if (c.class9Bridges) pills.push(c.class9Bridges + 'x Class 9 FBE Bridges');
+            if (c.class40FerryCap) pills.push('Class 40 Ferries (' + c.class40FerryCap + ' tanks/24h)');
+            if (c.class40Bridges) pills.push(c.class40Bridges + 'x Class 40 Pontoon Bridges');
+            if (c.stormBoatLiftCos) pills.push('Storm Boats (1 Inf Co/lift)');
+            if (c.dukws) pills.push(c.dukws + ' DUKWs (' + c.dukwLiftCos + ' Inf Co lift)');
+            if (c.divEngCos) pills.push('Div Eng: ' + c.divEngCos + ' Co' + (c.divEngCos > 1 ? 's' : ''));
+            if (c.corpsGenEng) pills.push('Corps Gen Eng');
+            if (c.trkCos) pills.push('3-Ton Trucks: ' + c.trkCos + ' Co' + (c.trkCos > 1 ? 's' : ''));
+            if (c.logSupport) pills.push('RASC/REME Support');
+            if (c.medGroups) pills.push('Medical: ' + c.medGroups + ' Grp' + (c.medGroups > 1 ? 's' : ''));
+            if (c.mpPlts) pills.push('MPs: ' + c.mpPlts + ' Plts');
+            if (c.c2Nodes) pills.push('C2 Nodes: ' + c.c2Nodes);
+
+            capsEl.innerHTML = '<div class="flex flex-wrap gap-1">' + pills.map(function (p) {
+              return '<span class="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-[10px] font-medium text-slate-200">' + p + '</span>';
+            }).join('') + '</div>';
+          }
+        }
+
+        // Drop Zone Cards
+        var zoneEl = document.getElementById('zone-' + zone);
+        if (!zoneEl) return;
+        zoneEl.innerHTML = '';
+
+        if (ids.length === 0) {
+          var placeholder = document.createElement('div');
+          placeholder.className = 'h-36 rounded-xl border-2 border-dashed border-slate-800 flex flex-col items-center justify-center text-center p-4 text-xs text-slate-500';
+          placeholder.innerHTML = '<span>Drop units here for <strong>' + zone.toUpperCase() + '</strong></span><span class="text-[11px] mt-1">Max 1,800 vehicles</span>';
+          zoneEl.appendChild(placeholder);
+          return;
+        }
+
+        ids.forEach(function (id) {
+          var u = UNIT_MAP[id];
+          if (u) {
+            zoneEl.appendChild(createUnitCard(u, zone));
+          }
+        });
+      }
+
+      function updateGlobalTelemetry() {
+        var assignedIds = [].concat(boardState.convoy1, boardState.convoy2, boardState.convoy3);
+        var assignedVehicles = assignedIds.reduce(function (sum, id) {
+          return sum + (UNIT_MAP[id] ? UNIT_MAP[id].vehicles : 0);
+        }, 0);
+        var bankVehicles = TOTAL_DIVISION_VEHICLES - assignedVehicles;
+
+        var gAssigned = document.getElementById('globalAssignedCount');
+        var gUnassigned = document.getElementById('globalUnassignedCount');
+        var gPlaced = document.getElementById('globalUnitsPlaced');
+        var gTotal = document.getElementById('globalUnitsTotal');
+
+        if (gAssigned) gAssigned.textContent = assignedVehicles.toLocaleString();
+        if (gUnassigned) gUnassigned.textContent = bankVehicles.toLocaleString();
+        if (gPlaced) gPlaced.textContent = String(assignedIds.length);
+        if (gTotal) gTotal.textContent = String(UNITS_DATA.length);
+
+        // Mobile tabs live counts & warning dots
+        var mBank = document.getElementById('mtab-bank');
+        if (mBank) mBank.textContent = boardState.bank.length + 'u';
+
+        ['convoy1', 'convoy2', 'convoy3'].forEach(function (z) {
+          var cVeh = boardState[z].reduce(function (s, id) {
+            return s + (UNIT_MAP[id] ? UNIT_MAP[id].vehicles : 0);
+          }, 0);
+          var tabEl = document.getElementById('mtab-' + z);
+          var dotEl = document.getElementById('mtab-dot-' + z);
+          var diag = mobilityReport.convoys[z];
+
+          if (tabEl) {
+            tabEl.textContent = String(cVeh);
+            tabEl.className = cVeh > MAX_CONVOY_VEHICLES
+              ? 'font-mono text-[9px] text-red-400 font-bold'
+              : 'font-mono text-[9px] opacity-85';
+          }
+          if (dotEl && diag) {
+            if (cVeh > MAX_CONVOY_VEHICLES || diag.status === 'blocker') {
+              dotEl.className = 'w-1.5 h-1.5 rounded-full bg-red-500 inline-block';
+            } else if (diag.status === 'caution') {
+              dotEl.className = 'w-1.5 h-1.5 rounded-full bg-amber-400 inline-block';
+            } else {
+              dotEl.className = 'hidden';
+            }
+          }
+        });
+
+        var vehChip = document.getElementById('readiness-vehicles');
+        if (vehChip) {
+          vehChip.innerHTML = 'Assigned: <strong>' + assignedVehicles.toLocaleString() + ' / 4,420</strong> veh';
+        }
+
+        function setStatusChip(elId, active, activeText, pendingText) {
+          var el = document.getElementById(elId);
+          if (!el) return;
+          if (active) {
+            el.className = 'shrink-0 px-2 py-0.5 rounded bg-emerald-950/90 border border-emerald-700 text-[11px] font-semibold text-emerald-300';
+            el.textContent = '✓ ' + activeText;
+          } else {
+            el.className = 'shrink-0 px-2 py-0.5 rounded bg-slate-950 border border-slate-700 text-[11px] font-semibold text-slate-400';
+            el.textContent = pendingText;
+          }
+        }
+
+        setStatusChip('readiness-pacy', mobilityReport.mission.pacyBridged, 'Eure (Pacy 30 yd): Bridged', 'Eure (Pacy 30 yd): Unbridged');
+        setStatusChip('readiness-seine-assault', mobilityReport.mission.assaultMeansScheduled, 'Seine Assault/DUKWs: Ready', 'Seine Assault/DUKWs: Pending');
+        setStatusChip('readiness-class9', mobilityReport.mission.class9Scheduled, 'Class 9 Bridge: Scheduled', 'Class 9 Bridge: Unscheduled');
+        setStatusChip('readiness-class40', mobilityReport.mission.class40Scheduled, 'Class 40 Bridge: Scheduled', 'Class 40 Bridge: Unscheduled');
+
+        var cautionsEl = document.getElementById('readiness-cautions');
+        var blockersEl = document.getElementById('readiness-blockers');
+
+        if (cautionsEl) {
+          if (mobilityReport.totalCautions > 0) {
+            cautionsEl.classList.remove('hidden');
+            cautionsEl.textContent = '⚠ ' + mobilityReport.totalCautions + ' Caution' + (mobilityReport.totalCautions > 1 ? 's' : '');
+          } else {
+            cautionsEl.classList.add('hidden');
+          }
+        }
+
+        if (blockersEl) {
+          if (mobilityReport.totalBlockers > 0) {
+            blockersEl.className = 'px-2.5 py-0.5 rounded-full bg-red-600 text-white font-mono text-[11px] font-bold';
+            blockersEl.textContent = '⛔ ' + mobilityReport.totalBlockers + ' Mobility Blocker' + (mobilityReport.totalBlockers > 1 ? 's' : '');
+          } else {
+            blockersEl.className = 'px-2.5 py-0.5 rounded-full bg-emerald-950 text-emerald-300 border border-emerald-700 font-mono text-[11px] font-bold';
+            blockersEl.textContent = '✓ 0 Mobility Blockers';
+          }
+        }
+      }
+
+      function createUnitCard(unit, currentZone) {
+        var style = FORMATION_STYLES[unit.formation] || {
+          badge: 'bg-slate-800 text-slate-200 border-slate-600',
+          border: 'border-l-slate-500'
+        };
+
+        var alerts = (currentZone !== 'bank' && mobilityReport.convoys[currentZone] && mobilityReport.convoys[currentZone].unitAlerts[unit.id])
+          ? mobilityReport.convoys[currentZone].unitAlerts[unit.id]
+          : [];
+        var hasBlocker = alerts.some(function (a) { return a.severity === 'blocker'; });
+        var hasCaution = alerts.some(function (a) { return a.severity === 'caution'; });
+        var isExpanded = Boolean(expandedUnitIds[unit.id]);
+
+        var cardSurface = hasBlocker
+          ? 'bg-red-950/60 border-red-500 ring-1 ring-red-500/50'
+          : hasCaution
+            ? 'bg-amber-950/40 border-amber-500/70'
+            : 'bg-slate-800/90 border-slate-700/80 hover:border-slate-500 hover:bg-slate-800';
+
+        var card = document.createElement('div');
+        card.className = 'unit-card rounded-xl border border-l-4 ' + style.border + ' ' + cardSurface + ' p-3 shadow-sm ' + (IS_TOUCH_DEVICE ? '' : 'cursor-grab active:cursor-grabbing') + ' select-none group';
+        card.draggable = !IS_TOUCH_DEVICE;
+        card.dataset.unitId = unit.id;
+
+        var shortCap = unit.tags.join(' • ');
+
+        var mobilityBadgeHtml = '';
+        if (hasBlocker) {
+          var firstBlocker = alerts.find(function (a) { return a.severity === 'blocker'; });
+          mobilityBadgeHtml =
+            '<div class="mt-2 px-2.5 py-1.5 rounded-lg bg-red-600 text-white text-[11px] font-semibold leading-snug flex items-start gap-1.5">' +
+              '<span class="shrink-0">⛔</span>' +
+              '<span>' + firstBlocker.message + '</span>' +
+            '</div>';
+        } else if (hasCaution) {
+          var firstCaution = alerts.find(function (a) { return a.severity === 'caution'; });
+          mobilityBadgeHtml =
+            '<div class="mt-2 px-2.5 py-1.5 rounded-lg bg-amber-950 text-amber-200 border border-amber-600/70 text-[11px] font-medium leading-snug flex items-start gap-1.5">' +
+              '<span class="shrink-0">⚠</span>' +
+              '<span>' + firstCaution.message + '</span>' +
+            '</div>';
+        }
+
+        var expandedDetailsHtml = '';
+        if (isExpanded) {
+          var extraAlertsHtml = '';
+          if (alerts.length > 1) {
+            extraAlertsHtml = '<div class="space-y-1">' + alerts.slice(1).map(function (a) {
+              var cls = a.severity === 'blocker'
+                ? 'bg-red-900/80 text-red-100 border border-red-500'
+                : 'bg-amber-900/60 text-amber-100 border border-amber-600';
+              var icon = a.severity === 'blocker' ? '⛔' : '⚠';
+              return '<div class="rounded-lg px-2 py-1 text-[11px] ' + cls + '">' + icon + ' ' + a.message + '</div>';
+            }).join('') + '</div>';
+          }
+
+          var tagsHtml = unit.tags.map(function (t) {
+            return '<span class="px-2 py-0.5 rounded bg-slate-950 border border-slate-700 text-[10px] text-slate-300">' + t + '</span>';
+          }).join('');
+
+          expandedDetailsHtml =
+            '<div class="mt-2.5 pt-2.5 border-t border-slate-700/80 space-y-2 text-xs text-slate-200">' +
+              '<div>' +
+                '<div class="text-[10px] font-mono uppercase tracking-wider text-slate-400 font-bold mb-0.5">Capabilities &amp; Specs</div>' +
+                '<p class="leading-relaxed text-slate-100">' + unit.capabilities + '</p>' +
+              '</div>' +
+              (unit.notes
+                ? '<div class="rounded-lg bg-amber-500/10 border border-amber-400/30 p-2 text-[11px] text-amber-200 leading-snug"><strong class="text-amber-300">Doctrinal / Crossing Note:</strong> ' + unit.notes + '</div>'
+                : '') +
+              extraAlertsHtml +
+              '<div class="flex flex-wrap gap-1 pt-0.5">' + tagsHtml + '</div>' +
+            '</div>';
+        }
+
+        var moveButtons = [
+          { z: 'convoy1', label: '+ C1', title: 'Assign to Convoy 1 (0800–1200, 25 Aug)' },
+          { z: 'convoy2', label: '+ C2', title: 'Assign to Convoy 2 (1400–1800, 25 Aug)' },
+          { z: 'convoy3', label: '+ C3', title: 'Assign to Convoy 3 (0100–0500, 26 Aug)' },
+          { z: 'bank', label: 'Bank', title: 'Return to Available Units Bank' }
+        ]
+          .filter(function (btn) { return btn.z !== currentZone; })
+          .map(function (btn) {
+            return '<button type="button" data-move-to="' + btn.z + '" title="' + btn.title + '" ' +
+              'class="min-h-[36px] px-2.5 py-1.5 rounded-lg text-[11px] font-mono font-bold bg-slate-950 hover:bg-amber-400 active:bg-amber-500 hover:text-slate-950 active:text-slate-950 text-slate-200 border border-slate-700 transition cursor-pointer">' +
+              btn.label +
+              '</button>';
+          })
+          .join('');
+
+        card.innerHTML =
+          '<div class="flex items-start justify-between gap-2">' +
+            '<div class="min-w-0 flex-1">' +
+              '<div class="flex items-center gap-1.5 flex-wrap">' +
+                '<span class="px-1.5 py-0.5 rounded text-[9px] font-bold border ' + style.badge + ' truncate max-w-[220px]">' +
+                  unit.formation +
+                '</span>' +
+              '</div>' +
+              '<div class="font-bold text-xs sm:text-[13px] text-white mt-1 leading-snug">' +
+                unit.name +
+              '</div>' +
+              '<div class="text-[11px] text-slate-400 mt-0.5 ' + (isExpanded ? '' : 'truncate') + '">' +
+                shortCap +
+              '</div>' +
+            '</div>' +
+            '<div class="shrink-0">' +
+              '<span class="inline-block px-2 py-0.5 rounded-md ' + (hasBlocker ? 'bg-red-600' : 'bg-slate-950 border border-slate-700') + ' text-white font-mono font-bold text-xs">' +
+                unit.vehicles + ' <span class="text-[9px] font-normal text-slate-400">veh</span>' +
+              '</span>' +
+            '</div>' +
+          '</div>' +
+          mobilityBadgeHtml +
+          expandedDetailsHtml +
+          '<div class="mt-2.5 pt-2 border-t border-slate-700/60 flex items-center justify-between gap-1.5 flex-wrap">' +
+            '<button type="button" data-toggle-specs="' + unit.id + '" aria-expanded="' + isExpanded + '" ' +
+              'class="min-h-[36px] px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-slate-900/90 hover:bg-slate-700 active:bg-slate-700 text-amber-300 border border-slate-700 transition flex items-center gap-1 cursor-pointer">' +
+              '<span>' + (isExpanded ? 'Specs ▴' : 'Specs ▾') + '</span>' +
+            '</button>' +
+            '<div class="flex items-center gap-1.5 flex-wrap">' +
+              moveButtons +
+            '</div>' +
+          '</div>';
+
+        if (!IS_TOUCH_DEVICE) {
+          card.addEventListener('dragstart', function (e) {
+            draggedUnitId = unit.id;
+            card.classList.add('dragging');
+            hideTooltip();
+            if (e.dataTransfer) {
+              e.dataTransfer.effectAllowed = 'move';
+              e.dataTransfer.setData('text/plain', unit.id);
+            }
+          });
+
+          card.addEventListener('dragend', function () {
+            draggedUnitId = null;
+            card.classList.remove('dragging');
+            clearAllDropHighlights();
+          });
+
+          card.addEventListener('mouseenter', function (e) {
+            if (!draggedUnitId) showTooltip(unit, e, currentZone);
+          });
+          card.addEventListener('mousemove', function (e) {
+            if (!draggedUnitId) positionTooltip(e);
+          });
+          card.addEventListener('mouseleave', function () {
+            hideTooltip();
+          });
+        }
+
+        card.addEventListener('click', function (e) {
+          var moveBtn = e.target.closest('button[data-move-to]');
+          if (moveBtn) {
+            e.stopPropagation();
+            hideTooltip();
+            moveUnitToZone(unit.id, moveBtn.dataset.moveTo);
+            return;
+          }
+
+          e.stopPropagation();
+          hideTooltip();
+          if (expandedUnitIds[unit.id]) {
+            delete expandedUnitIds[unit.id];
+          } else {
+            expandedUnitIds[unit.id] = true;
+          }
+          renderBoard();
+        });
+
+        return card;
+      }
+
+      function moveUnitToZone(unitId, targetZone) {
+        if (!UNIT_MAP[unitId]) return;
+        ['bank', 'convoy1', 'convoy2', 'convoy3'].forEach(function (z) {
+          boardState[z] = boardState[z].filter(function (id) { return id !== unitId; });
+        });
+        boardState[targetZone].push(unitId);
+        boardState = ensureCompleteUnitSet(boardState);
+        saveToLocalStorage(false);
+        renderBoard();
+      }
+
+      function clearAllDropHighlights() {
+        document.querySelectorAll('.drop-zone').forEach(function (el) {
+          el.classList.remove('drop-zone-active', 'drop-zone-overlimit');
+        });
+      }
+
+      function setupDropZones() {
+        document.querySelectorAll('.drop-zone').forEach(function (zoneEl) {
+          var targetZone = zoneEl.dataset.zone;
+
+          zoneEl.addEventListener('dragover', function (e) {
+            e.preventDefault();
+            if (!draggedUnitId || !UNIT_MAP[draggedUnitId]) return;
+
+            if (targetZone === 'bank') {
+              zoneEl.classList.add('drop-zone-active');
+              return;
+            }
+
+            var currentVeh = boardState[targetZone]
+              .filter(function (id) { return id !== draggedUnitId; })
+              .reduce(function (s, id) { return s + (UNIT_MAP[id] ? UNIT_MAP[id].vehicles : 0); }, 0);
+            var projected = currentVeh + UNIT_MAP[draggedUnitId].vehicles;
+
+            if (projected > MAX_CONVOY_VEHICLES) {
+              zoneEl.classList.add('drop-zone-overlimit');
+              zoneEl.classList.remove('drop-zone-active');
+            } else {
+              zoneEl.classList.add('drop-zone-active');
+              zoneEl.classList.remove('drop-zone-overlimit');
+            }
+          });
+
+          zoneEl.addEventListener('dragleave', function (e) {
+            if (!zoneEl.contains(e.relatedTarget)) {
+              zoneEl.classList.remove('drop-zone-active', 'drop-zone-overlimit');
+            }
+          });
+
+          zoneEl.addEventListener('drop', function (e) {
+            e.preventDefault();
+            clearAllDropHighlights();
+            var id = draggedUnitId || (e.dataTransfer ? e.dataTransfer.getData('text/plain') : null);
+            if (id && UNIT_MAP[id]) {
+              moveUnitToZone(id, targetZone);
+            }
+          });
+        });
+      }
+
+      function showTooltip(unit, event, currentZone) {
+        var tt = document.getElementById('unitTooltip');
+        if (!tt) return;
+
+        document.getElementById('ttFormation').textContent = unit.formation;
+        document.getElementById('ttName').textContent = unit.name;
+        document.getElementById('ttVehicles').textContent = String(unit.vehicles);
+        document.getElementById('ttCapabilities').textContent = unit.capabilities;
+        document.getElementById('ttNotes').textContent = unit.notes;
+
+        var mobBox = document.getElementById('ttMobilityBox');
+        var alerts = (currentZone !== 'bank' && mobilityReport.convoys[currentZone] && mobilityReport.convoys[currentZone].unitAlerts[unit.id])
+          ? mobilityReport.convoys[currentZone].unitAlerts[unit.id]
+          : [];
+
+        if (alerts.length > 0) {
+          var hasB = alerts.some(function (a) { return a.severity === 'blocker'; });
+          mobBox.className = hasB
+            ? 'rounded-lg p-2 text-[11px] leading-snug bg-red-950 border border-red-500 text-red-100'
+            : 'rounded-lg p-2 text-[11px] leading-snug bg-amber-950 border border-amber-500 text-amber-100';
+          mobBox.innerHTML = alerts.map(function (a) {
+            return '<div>' + (a.severity === 'blocker' ? '⛔ ' : '⚠ ') + a.message + '</div>';
+          }).join('');
+          mobBox.classList.remove('hidden');
+        } else {
+          mobBox.classList.add('hidden');
+        }
+
+        var tagsEl = document.getElementById('ttTags');
+        tagsEl.innerHTML = unit.tags.map(function (t) {
+          return '<span class="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-[10px] text-slate-300">' + t + '</span>';
+        }).join('');
+
+        tt.classList.remove('hidden');
+        positionTooltip(event);
+      }
+
+      function positionTooltip(event) {
+        var tt = document.getElementById('unitTooltip');
+        if (!tt || tt.classList.contains('hidden')) return;
+        var pad = 14;
+        var rect = tt.getBoundingClientRect();
+        var x = event.clientX + pad;
+        var y = event.clientY + pad;
+
+        if (x + rect.width > window.innerWidth - 10) {
+          x = Math.max(10, event.clientX - rect.width - pad);
+        }
+        if (y + rect.height > window.innerHeight - 10) {
+          y = Math.max(10, event.clientY - rect.height - pad);
+        }
+        tt.style.left = x + 'px';
+        tt.style.top = y + 'px';
+      }
+
+      function hideTooltip() {
+        var tt = document.getElementById('unitTooltip');
+        if (tt) tt.classList.add('hidden');
+      }
+
+      function applyMobileView(view) {
+        mobileActiveView = view;
+        var isDesktop = window.innerWidth >= 1024;
+
+        var bankWrap = document.getElementById('col-wrap-bank');
+        var convoysGrid = document.getElementById('convoys-grid-wrap');
+        var c1Wrap = document.getElementById('col-wrap-convoy1');
+        var c2Wrap = document.getElementById('col-wrap-convoy2');
+        var c3Wrap = document.getElementById('col-wrap-convoy3');
+
+        if (isDesktop || view === 'all') {
+          if (bankWrap) bankWrap.classList.remove('hidden');
+          if (convoysGrid) convoysGrid.classList.remove('hidden');
+          if (c1Wrap) c1Wrap.classList.remove('hidden');
+          if (c2Wrap) c2Wrap.classList.remove('hidden');
+          if (c3Wrap) c3Wrap.classList.remove('hidden');
+        } else if (view === 'bank') {
+          if (bankWrap) bankWrap.classList.remove('hidden');
+          if (convoysGrid) convoysGrid.classList.add('hidden');
+        } else {
+          if (bankWrap) bankWrap.classList.add('hidden');
+          if (convoysGrid) convoysGrid.classList.remove('hidden');
+          if (c1Wrap) c1Wrap.classList.toggle('hidden', view !== 'convoy1');
+          if (c2Wrap) c2Wrap.classList.toggle('hidden', view !== 'convoy2');
+          if (c3Wrap) c3Wrap.classList.toggle('hidden', view !== 'convoy3');
+        }
+
+        document.querySelectorAll('.mobile-tab-btn').forEach(function (btn) {
+          var active = btn.dataset.mobileView === view;
+          if (active) {
+            btn.className = 'mobile-tab-btn min-h-[38px] px-1.5 py-1 rounded-lg text-[11px] font-bold transition flex flex-col items-center justify-center leading-tight cursor-pointer bg-amber-400 text-slate-950 shadow-sm';
+          } else {
+            btn.className = 'mobile-tab-btn min-h-[38px] px-1.5 py-1 rounded-lg text-[11px] font-bold transition flex flex-col items-center justify-center leading-tight cursor-pointer text-slate-300 hover:bg-slate-800';
+          }
+        });
+      }
+
+      function openModal(title, bodyHtml, footerButtons) {
+        var backdrop = document.getElementById('modalBackdrop');
+        document.getElementById('modalTitle').textContent = title;
+        document.getElementById('modalBody').innerHTML = bodyHtml;
+
+        var footerEl = document.getElementById('modalFooter');
+        footerEl.innerHTML = '';
+        footerButtons.forEach(function (btnCfg) {
+          var btn = document.createElement('button');
+          btn.type = 'button';
+          btn.textContent = btnCfg.label;
+          btn.className = btnCfg.className;
+          btn.addEventListener('click', btnCfg.onClick);
+          footerEl.appendChild(btn);
+        });
+
+        backdrop.classList.remove('hidden');
+      }
+
+      function closeModal() {
+        var backdrop = document.getElementById('modalBackdrop');
+        if (backdrop) backdrop.classList.add('hidden');
+      }
+
+      function openBriefingModal() {
+        var labels = {
+          convoy1: 'Convoy 1 — Window 1 (0800–1200, 25 Aug)',
+          convoy2: 'Convoy 2 — Window 2 (1400–1800, 25 Aug)',
+          convoy3: 'Convoy 3 — Window 3 (0100–0500, 26 Aug)'
+        };
+
+        var plainLines = ['43RD (WESSEX) INFANTRY DIVISION — SEINE CROSSING TASK ORGANIZATION', ''];
+
+        var htmlSections = ['convoy1', 'convoy2', 'convoy3'].map(function (z) {
+          var ids = boardState[z] || [];
+          var veh = ids.reduce(function (s, id) { return s + (UNIT_MAP[id] ? UNIT_MAP[id].vehicles : 0); }, 0);
+          var diag = mobilityReport.convoys[z] || { issues: [] };
+
+          plainLines.push(labels[z] + ' — ' + veh + ' / 1,800 Vehicles (' + ids.length + ' units)');
+          ids.forEach(function (id) {
+            var u = UNIT_MAP[id];
+            if (u) plainLines.push('  • ' + u.name + ' (' + u.vehicles + ' veh)');
+          });
+          if (diag.issues.length > 0) {
+            diag.issues.forEach(function (iss) {
+              plainLines.push('  [' + iss.severity.toUpperCase() + '] ' + iss.title + ': ' + iss.detail);
+            });
+          }
+          plainLines.push('');
+
+          return (
+            '<div class="rounded-xl border border-slate-800 bg-slate-950/70 p-3.5">' +
+              '<div class="flex items-center justify-between gap-2 border-b border-slate-800 pb-2">' +
+                '<div class="font-bold text-white text-sm">' + labels[z] + '</div>' +
+                '<span class="font-mono text-xs font-bold ' + (veh > MAX_CONVOY_VEHICLES ? 'text-red-400' : 'text-emerald-400') + '">' +
+                  veh.toLocaleString() + ' / 1,800 veh' +
+                '</span>' +
+              '</div>' +
+              (ids.length === 0
+                ? '<div class="text-xs text-slate-500 italic mt-2">No units assigned.</div>'
+                : '<ul class="mt-2 space-y-1 text-xs text-slate-200">' +
+                    ids.map(function (id) {
+                      var u = UNIT_MAP[id];
+                      return '<li class="flex justify-between gap-2"><span>• ' + u.name + '</span><span class="font-mono text-slate-400">' + u.vehicles + '</span></li>';
+                    }).join('') +
+                  '</ul>') +
+              (diag.issues.length > 0
+                ? '<div class="mt-2.5 pt-2 border-t border-slate-800 space-y-1 text-xs">' +
+                    diag.issues.map(function (iss) {
+                      return '<div class="' + (iss.severity === 'blocker' ? 'text-red-300' : 'text-amber-300') + '">' +
+                        (iss.severity === 'blocker' ? '⛔ ' : '⚠ ') + '<strong>' + iss.title + ':</strong> ' + iss.detail +
+                      '</div>';
+                    }).join('') +
+                  '</div>'
+                : '') +
+            '</div>'
+          );
+        }).join('');
+
+        var unassignedVeh = boardState.bank.reduce(function (s, id) {
+          return s + (UNIT_MAP[id] ? UNIT_MAP[id].vehicles : 0);
+        }, 0);
+        plainLines.push('Unassigned in Bank: ' + unassignedVeh + ' vehicles (' + boardState.bank.length + ' units)');
+
+        var copyText = plainLines.join('\n');
+
+        openModal(
+          'Task Organization & Mobility Briefing Summary',
+          '<div class="text-xs text-slate-400">Unassigned in Bank: <strong class="text-amber-300 font-mono">' + unassignedVeh.toLocaleString() + '</strong> vehicles (' + boardState.bank.length + ' units)</div>' + htmlSections,
+          [
+            {
+              label: 'Copy Text Summary',
+              className: 'px-3.5 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-xs cursor-pointer',
+              onClick: function () {
+                copyTextToClipboard(copyText);
+              }
+            },
+            {
+              label: 'Close',
+              className: 'px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs font-medium cursor-pointer',
+              onClick: closeModal
+            }
+          ]
+        );
+      }
+
+      function copyTextToClipboard(text) {
+        var ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        try {
+          document.execCommand('copy');
+          showToast('Briefing summary copied to clipboard.', 'success');
+        } catch (err) {
+          showToast('Unable to copy text in this browser.', 'error');
+        }
+        document.body.removeChild(ta);
+      }
+
+      function exportJsonPlan() {
+        var dataStr = JSON.stringify({
+          exportedAt: new Date().toISOString(),
+          division: '43rd (Wessex) Infantry Division',
+          operation: 'Operation Loopy — Seine Crossing at Vernon',
+          state: boardState
+        }, null, 2);
+
+        var blob = new Blob([dataStr], { type: 'application/json' });
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement('a');
+        a.href = url;
+        a.download = '43rd_wessex_vernon_convoy_plan.json';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast('Exported 43rd_wessex_vernon_convoy_plan.json', 'success');
+      }
+
+      function showToast(message, type) {
+        var container = document.getElementById('toastContainer');
+        if (!container) return;
+        var toast = document.createElement('div');
+        var color = type === 'error'
+          ? 'bg-red-600 text-white border-red-400'
+          : 'bg-slate-900 text-emerald-300 border-emerald-600';
+        toast.className = 'px-3.5 py-2.5 rounded-xl border shadow-xl text-xs font-semibold ' + color;
+        toast.textContent = message;
+        container.appendChild(toast);
+        setTimeout(function () {
+          if (toast.parentNode) toast.parentNode.removeChild(toast);
+        }, 3200);
+      }
+
+      function bindGlobalEvents() {
+        setupDropZones();
+
+        var searchInput = document.getElementById('bankSearchInput');
+        var clearBtn = document.getElementById('btnClearSearch');
+        if (searchInput) {
+          searchInput.addEventListener('input', function () {
+            if (clearBtn) clearBtn.classList.toggle('hidden', searchInput.value.length === 0);
+            renderBankColumn();
+          });
+        }
+        if (clearBtn && searchInput) {
+          clearBtn.addEventListener('click', function () {
+            searchInput.value = '';
+            clearBtn.classList.add('hidden');
+            renderBankColumn();
+          });
+        }
+
+        var filterSelect = document.getElementById('bankFormationFilter');
+        if (filterSelect) {
+          filterSelect.addEventListener('change', renderBankColumn);
+        }
+
+        var btnSave = document.getElementById('btnSaveStatus');
+        if (btnSave) {
+          btnSave.addEventListener('click', function () {
+            saveToLocalStorage(true);
+          });
+        }
+
+        var btnExport = document.getElementById('btnExportJson');
+        if (btnExport) {
+          btnExport.addEventListener('click', exportJsonPlan);
+        }
+
+        var inputImport = document.getElementById('inputImportJson');
+        if (inputImport) {
+          inputImport.addEventListener('change', function (e) {
+            var file = e.target.files && e.target.files[0];
+            if (!file) return;
+            var reader = new FileReader();
+            reader.onload = function (evt) {
+              try {
+                var parsed = JSON.parse(evt.target.result);
+                boardState = ensureCompleteUnitSet(parsed.state || parsed);
+                saveToLocalStorage(false);
+                renderBoard();
+                showToast('Convoy organization imported successfully.', 'success');
+              } catch (err) {
+                showToast('Invalid JSON plan file.', 'error');
+              }
+              inputImport.value = '';
+            };
+            reader.readAsText(file);
+          });
+        }
+
+        var btnBriefing = document.getElementById('btnBriefingView');
+        if (btnBriefing) {
+          btnBriefing.addEventListener('click', openBriefingModal);
+        }
+
+        var btnReset = document.getElementById('btnResetBoard');
+        if (btnReset) {
+          btnReset.addEventListener('click', function () {
+            openModal(
+              'Reset Convoy Organization?',
+              '<p class="text-sm text-slate-300">Return all 44 units (4,420 vehicles) back to the <strong>Available Units Bank</strong>? This will clear Convoys 1, 2, and 3.</p>',
+              [
+                {
+                  label: 'Cancel',
+                  className: 'px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium cursor-pointer',
+                  onClick: closeModal
+                },
+                {
+                  label: 'Yes, Reset All Units',
+                  className: 'px-3.5 py-2 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-bold cursor-pointer',
+                  onClick: function () {
+                    boardState = getDefaultState();
+                    saveToLocalStorage(false);
+                    renderBoard();
+                    closeModal();
+                    showToast('All 44 units returned to Available Units Bank.', 'success');
+                  }
+                }
+              ]
+            );
+          });
+        }
+
+        var btnCloseModal = document.getElementById('btnCloseModal');
+        if (btnCloseModal) btnCloseModal.addEventListener('click', closeModal);
+
+        var backdrop = document.getElementById('modalBackdrop');
+        if (backdrop) {
+          backdrop.addEventListener('click', function (e) {
+            if (e.target === backdrop) closeModal();
+          });
+        }
+
+        var btnDismissNotice = document.getElementById('btnDismissSandboxNotice');
+        if (btnDismissNotice) {
+          btnDismissNotice.addEventListener('click', function () {
+            var n = document.getElementById('sandboxStorageNotice');
+            if (n) n.classList.add('hidden');
+          });
+        }
+
+        document.querySelectorAll('.mobile-tab-btn').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            applyMobileView(btn.dataset.mobileView);
+          });
+        });
+
+        window.addEventListener('resize', function () {
+          applyMobileView(mobileActiveView);
+        });
+      }
+
+      function initApp() {
+        try {
+          populateFormationDropdown();
+          loadFromLocalStorage();
+          boardState = ensureCompleteUnitSet(boardState);
+          bindGlobalEvents();
+          applyMobileView(mobileActiveView);
+          renderBoard();
+        } catch (err) {
+          showRuntimeError(err && err.message ? err.message : String(err));
+        }
+      }
+
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initApp);
+      } else {
+        initApp();
+      }
+    })();
+  </script>
+</body>
+</html>
